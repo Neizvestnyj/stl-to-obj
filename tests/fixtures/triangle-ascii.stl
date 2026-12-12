@@ -1,0 +1,9 @@
+solid baseline-triangle
+  facet normal 0 0 1
+    outer loop
+      vertex 1 2 4
+      vertex 5 2 4
+      vertex 1 8 4
+    endloop
+  endfacet
+endsolid baseline-triangle
