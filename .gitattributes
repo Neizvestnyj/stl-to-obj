@@ -1,0 +1,3 @@
+# Preserve the verified upstream bytes across Git line-ending settings.
+tests/fixtures/external/*.obj -text -whitespace
+tests/fixtures/external/*.stl -text
