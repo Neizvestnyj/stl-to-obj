@@ -1,0 +1,158 @@
+# cython: language_level=3
+
+from libcpp cimport bool as cpp_bool
+from libcpp.string cimport string
+
+from os import fspath, stat
+from pathlib import Path
+from sys import exc_info
+
+
+cdef extern from "src/conversion.h" namespace "stl2obj":
+    cdef enum class ConversionError:
+        none
+        invalid_argument
+        format
+        io
+        cancelled
+
+    cdef cppclass ConversionResult:
+        int code
+        ConversionError error
+        string message
+
+    ctypedef int (*ProgressCallback)(int, void*) noexcept
+
+    ConversionResult convert_utf8(
+        const string& source, const string& destination, cpp_bool debug,
+        ProgressCallback progress, void* context,
+    ) except + nogil
+
+    ConversionResult transcode_stl_utf8(
+        const string& source, const string& destination, const string& mode,
+        ProgressCallback progress, void* context,
+    ) except + nogil
+
+
+cdef extern from *:
+    """
+    // Cython's noexcept controls Python exception handling, while the
+    // native callback signature also requires a C++ noexcept function.
+    struct PythonProgress {
+        int (*call)(int, void*);
+        void* context;
+
+        static int report(int increment, void* context) noexcept {
+            const auto* progress = static_cast<const PythonProgress*>(context);
+            return progress->call(increment, progress->context);
+        }
+    };
+    """
+    cdef cppclass PythonProgress:
+        int (*call)(int, void*) noexcept
+        void* context
+
+        @staticmethod
+        int report(int increment, void* context) noexcept
+
+
+cdef class _ProgressState:
+    cdef object callback
+    cdef object error
+    cdef object traceback
+
+
+cdef int _report_progress(int increment, void* context) noexcept with gil:
+    cdef _ProgressState state = <_ProgressState>context
+    try:
+        state.callback(increment)
+    except BaseException as error:
+        state.error = error
+        state.traceback = exc_info()[2]
+        return 1
+    return 0
+
+
+cdef str _path_string(object value, str parameter):
+    path = fspath(value)
+    if not isinstance(path, str):
+        raise TypeError(f"{parameter} must be str or os.PathLike[str]")
+    path = str.__str__(path)
+    if not path or "\0" in path:
+        raise ValueError(f"{parameter} must be nonempty and contain no NUL characters")
+    return path
+
+
+cdef void _run_conversion(
+    object src, object dst, cpp_bool debug, object mode, object callback,
+    object progress_callback,
+) except *:
+    if callback is not None and not callable(callback):
+        raise TypeError("callback must be callable")
+    if progress_callback is not None and not callable(progress_callback):
+        raise TypeError("progress_callback must be callable")
+
+    source = _path_string(src, "src")
+    destination = _path_string(dst, "dst")
+    stat(source)  # Preserve FileNotFoundError for a missing source.
+    source_suffix = Path(source).suffix.lower()
+    destination_path = Path(destination)
+    destination_suffix = destination_path.suffix.lower()
+    if mode is None:
+        if (source_suffix, destination_suffix) not in ((".stl", ".obj"), (".obj", ".stl")):
+            raise TypeError("Expected STL to OBJ or OBJ to STL")
+    elif (source_suffix, destination_suffix) != (".stl", ".stl"):
+        raise TypeError("STL mode conversion requires two STL paths")
+    if not destination_path.parent.exists():
+        raise OSError(f"{destination_path.parent} directory does not exist")
+
+    cdef string cpp_src = source.encode("utf-8")
+    cdef string cpp_dst = destination.encode("utf-8")
+    cdef string cpp_mode
+    cdef ConversionResult result
+    cdef _ProgressState state = None
+    cdef PythonProgress bridge
+    cdef ProgressCallback progress = NULL
+    cdef void* context = NULL
+
+    if progress_callback is not None:
+        state = _ProgressState()
+        state.callback = progress_callback
+        bridge.call = _report_progress
+        bridge.context = <void*>state
+        progress = PythonProgress.report
+        context = &bridge
+
+    if mode is None:
+        with nogil:
+            result = convert_utf8(cpp_src, cpp_dst, debug, progress, context)
+    else:
+        cpp_mode = mode.encode("utf-8")
+        with nogil:
+            result = transcode_stl_utf8(cpp_src, cpp_dst, cpp_mode, progress, context)
+
+    if state is not None and state.error is not None:
+        raise BaseException.with_traceback(state.error, state.traceback)
+    if callback is not None:
+        callback(result.code)
+    elif result.error != ConversionError.none:
+        message = result.message.decode("utf-8", "replace")
+        if result.error == ConversionError.format or result.error == ConversionError.invalid_argument:
+            raise ValueError(message)
+        if result.error == ConversionError.io:
+            raise OSError(message)
+        raise RuntimeError(message)
+
+
+cdef class Stl2Obj:
+    def convert(self, src, dst, debug=True, callback=None, progress_callback=None):
+        """Convert an STL file to OBJ or an OBJ file to binary STL."""
+        _run_conversion(src, dst, bool(debug), None, callback, progress_callback)
+
+    def stl_mode_converter(self, src, dst, mode="AUTO", callback=None, progress_callback=None):
+        """Convert between ASCII and binary STL, using mode as the input format."""
+        if not isinstance(mode, str):
+            raise TypeError("mode must be a string")
+        if "\0" in mode:
+            raise ValueError("mode must contain no NUL characters")
+        _run_conversion(src, dst, False, mode, callback, progress_callback)

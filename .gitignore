@@ -1,2 +1,11 @@
 build
 dist
+/.venv/
+/*.egg-info/
+__pycache__/
+.pytest_cache/
+/stl2obj/_native.*.so
+/stl2obj/_native.*.pyd
+/.buildozer/
+/examples/kivy_example/.buildozer/
+/examples/kivy_example/bin/

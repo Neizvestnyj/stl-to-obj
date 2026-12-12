@@ -1,18 +1,4 @@
-include LICENSE
-include README.md
-include pyproject.toml
-include requirements.txt
-
-exclude build.cmd build.sh CMakeLists.txt .gitignore
-exclude .githubbuild_and_publish.yaml
-
+include LICENSE README.md CMakeLists.txt
+include stl2obj/_native.pyx stl2obj/src/sources.txt
 recursive-include stl2obj/src *.h *.cpp
-include stl2obj/src/sources.txt
-recursive-include stl2obj *.pyx *.py
-
-recursive-exclude examples *
-recursive-exclude docs *
-recursive-exclude files *.stl
-recursive-exclude recipes *
-recursive-exclude __pycache__ *
-recursive-exclude .github *
+recursive-include tests CMakeLists.txt *.cpp *.py *.obj *.stl *.md
