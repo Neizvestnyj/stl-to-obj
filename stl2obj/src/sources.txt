@@ -12,3 +12,4 @@ stl.cpp
 stl_to_obj/exportobj.cpp
 stl_to_obj/importstl.cpp
 obj.cpp
+output.cpp

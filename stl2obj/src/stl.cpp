@@ -65,7 +65,7 @@ void read_bytes(std::istream& input, std::array<unsigned char, Size>& bytes) {
 template <std::size_t Size>
 void write_bytes(std::ostream& output, const std::array<unsigned char, Size>& bytes) {
     if (!output.write(reinterpret_cast<const char*>(bytes.data()), Size)) {
-        throw FormatError("Could not write STL output");
+        throw std::ios_base::failure("Could not write STL output");
     }
 }
 
@@ -247,7 +247,7 @@ void write_ascii(std::ostream& output, const StlDocument& document, const std::s
         }
         output << "    endloop\n  endfacet\n";
         if (!output) {
-            throw FormatError("Could not write STL output");
+            throw std::ios_base::failure("Could not write STL output");
         }
     }
     output << "endsolid " << name << '\n';
@@ -302,7 +302,7 @@ StlDocument read_stl(std::istream& input, StlFormat format, const Progress& prog
 
 void write_stl(std::ostream& output, const StlDocument& document, StlFormat output_format) {
     if (!output) {
-        throw FormatError("Could not write STL output");
+        throw std::ios_base::failure("Could not write STL output");
     }
     std::ostream destination(nullptr);
     destination.imbue(std::locale::classic());
@@ -320,7 +320,7 @@ void write_stl(std::ostream& output, const StlDocument& document, StlFormat outp
     }
 
     if (!destination) {
-        throw FormatError("Could not write STL output");
+        throw std::ios_base::failure("Could not write STL output");
     }
 }
 

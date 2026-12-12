@@ -164,7 +164,13 @@ void test_writing() {
         expect_format_error([&] { encode(invalid, format); }, "nonfinite output coordinate accepted");
         RejectWrites buffer;
         std::ostream failing_output(&buffer);
-        expect_format_error([&] { write_stl(failing_output, document, format); }, "output stream failure ignored");
+        bool failed = false;
+        try {
+            write_stl(failing_output, document, format);
+        } catch (const std::ios_base::failure&) {
+            failed = true;
+        }
+        check(failed, "output stream failure ignored");
     }
 }
 

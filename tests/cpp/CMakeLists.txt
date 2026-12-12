@@ -18,3 +18,7 @@ add_test(NAME native.stl_codec COMMAND stl2obj_test_stl)
 add_executable(stl2obj_test_obj test_obj.cpp)
 target_link_libraries(stl2obj_test_obj PRIVATE stl2obj_core)
 add_test(NAME native.obj_codec COMMAND stl2obj_test_obj)
+
+add_executable(stl2obj_test_output test_output.cpp)
+target_link_libraries(stl2obj_test_output PRIVATE stl2obj_core)
+add_test(NAME native.atomic_output COMMAND stl2obj_test_output)
