@@ -1,5 +1,4 @@
-#include "convert.h"
-#include "mode.h"
+#include "conversion.h"
 
 #include <array>
 #include <bit>
@@ -24,28 +23,14 @@ constexpr std::array<float, 12> triangle = {
     1, 8, 4,
 };
 
-struct Completion {
-    int calls = 0;
-    int code = -1;
-};
-
-void record_completion(int code, void* context) {
-    if (context) {
-        auto& completion = *static_cast<Completion*>(context);
-        ++completion.calls;
-        completion.code = code;
-    }
-}
-
 void require(bool condition, std::string_view message) {
     if (!condition) {
         throw std::runtime_error(std::string(message));
     }
 }
 
-void require_success(const Completion& completion) {
-    require(completion.calls == 1, "expected one completion callback");
-    require(completion.code == 0, "conversion reported an error");
+void require_success(const stl2obj::ConversionResult& result) {
+    require(result.code == 0, result.message);
 }
 
 std::uint32_t read_u32(std::istream& input) {
@@ -103,18 +88,12 @@ void check_ascii_triangle(const fs::path& output) {
 
 void convert_mesh(const fs::path& input, const fs::path& output) {
     fs::remove(output);
-    Completion completion;
-    convert(input.string(), output.string(), true, record_completion, &completion, nullptr);
-    require_success(completion);
+    require_success(stl2obj::convert_file(input, output, false));
 }
 
 void convert_mode(const fs::path& input, const fs::path& output, const std::string& mode) {
     fs::remove(output);
-    Completion completion;
-    const auto code = stl_mode_converter(input.string(), output.string(), mode, 1,
-                                         record_completion, &completion, nullptr, false);
-    require(code == 0, "STL mode conversion returned an error");
-    require_success(completion);
+    require_success(stl2obj::transcode_stl_utf8(input.string(), output.string(), mode, nullptr, nullptr));
 }
 
 void test_obj_to_stl(const fs::path& fixtures) {

@@ -1,55 +1,26 @@
-#include <string>
+#include "conversion.h"
+
+#include <exception>
 #include <iostream>
 
-#include "convert.h"
-
-using namespace std;
-
-// only for example
-void test_callback(int code, void* call_object) {
-    // just callback, that call other c++ function pointer. In python `call_object` - pointer to python function
-
-    if (call_object) {
-        typedef void (*func_ptr)(int);
-
-        void* object_pointer = call_object;
-        func_ptr object_func = reinterpret_cast<func_ptr>(object_pointer);
-        object_func(code);
-    }
-}
-
-// only for example
-void test_call_object(int code) {
-    cout << "Object callback: " << code << endl;
-}
-
-void test_py_progress(int value) {
-    cout << value << " ";
-}
-
-int main(int argc, char** argv)
-{
-    string src, dst;
-
-    if (argc > 2) {
-        src = argv[1];
-        dst = argv[2];
-    }
-    else {
-        cout << "You cant pass arguments, using default" << endl;
-        src = "F:\\VS\\stl-to-obj\\files\\cube.stl";
-        dst = "F:\\VS\\stl-to-obj\\files\\cube_converted.obj";
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+#else
+int main(int argc, char** argv) {
+#endif
+    if (argc != 3) {
+        std::cerr << "Usage: stl2obj <source> <destination>\n";
+        return 2;
     }
 
-    cout << src << " will be converted and save as " << dst << endl;
-
-    void* vp = (void*)test_call_object; // void pointer
-    void* vpp = (void*)test_py_progress; // void progress pointer
-
-    // you can pass porgress pointer in c++
-    // convert(src, dst, &test_callback, vp, vpp);
-    
-    convert(src, dst, true, &test_callback, vp, NULL);
-
-    return EXIT_SUCCESS;
+    try {
+        const auto result = stl2obj::convert_file(argv[1], argv[2], true);
+        if (result.code == 0) {
+            return 0;
+        }
+        std::cerr << "stl2obj: " << result.message << '\n';
+    } catch (const std::exception& error) {
+        std::cerr << "stl2obj: " << error.what() << '\n';
+    }
+    return 1;
 }

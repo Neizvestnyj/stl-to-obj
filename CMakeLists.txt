@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.12)
+cmake_minimum_required(VERSION 3.20)
 
 project(stl2obj LANGUAGES CXX)
 
@@ -41,6 +41,9 @@ target_compile_features(stl2obj_core PUBLIC cxx_std_20)
 
 add_executable(stl2obj "${STL2OBJ_SOURCE_DIR}/main.cpp")
 target_link_libraries(stl2obj PRIVATE stl2obj_core)
+if(MINGW)
+    target_link_options(stl2obj PRIVATE -municode)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
