@@ -1,0 +1,327 @@
+#include "stl.h"
+#include "number.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <iomanip>
+#include <istream>
+#include <limits>
+#include <locale>
+#include <ostream>
+#include <string_view>
+#include <utility>
+
+namespace stl2obj {
+namespace {
+
+constexpr std::size_t binary_name_size = 80;
+constexpr std::size_t binary_header_size = binary_name_size + 4;
+constexpr std::size_t binary_facet_size = 50;
+
+static_assert(sizeof(float) == sizeof(std::uint32_t) && std::numeric_limits<float>::is_iec559,
+              "Binary STL requires IEEE 754 single-precision floats");
+
+std::string display_name(std::string_view header) {
+    std::string name;
+    name.reserve(header.size());
+    for (const unsigned char byte : header) {
+        name.push_back(byte >= 32 && byte <= 126 ? static_cast<char>(byte) : ' ');
+    }
+    const auto first = name.find_first_not_of(' ');
+    if (first == std::string::npos) {
+        return "mesh";
+    }
+    return name.substr(first, name.find_last_not_of(' ') - first + 1);
+}
+
+float finite_coordinate(float coordinate) {
+    if (!std::isfinite(coordinate)) {
+        throw FormatError("STL facet contains a nonfinite coordinate");
+    }
+    return coordinate;
+}
+
+std::uint32_t read_u32(const unsigned char* bytes) {
+    return static_cast<std::uint32_t>(bytes[0]) |
+           (static_cast<std::uint32_t>(bytes[1]) << 8) |
+           (static_cast<std::uint32_t>(bytes[2]) << 16) |
+           (static_cast<std::uint32_t>(bytes[3]) << 24);
+}
+
+void write_u32(unsigned char* bytes, std::uint32_t value) {
+    for (unsigned int index = 0; index < 4; ++index) {
+        bytes[index] = static_cast<unsigned char>(value >> (8 * index));
+    }
+}
+
+template <std::size_t Size>
+void read_bytes(std::istream& input, std::array<unsigned char, Size>& bytes) {
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), Size)) {
+        throw FormatError("Incomplete binary STL record");
+    }
+}
+
+template <std::size_t Size>
+void write_bytes(std::ostream& output, const std::array<unsigned char, Size>& bytes) {
+    if (!output.write(reinterpret_cast<const char*>(bytes.data()), Size)) {
+        throw FormatError("Could not write STL output");
+    }
+}
+
+Point read_binary_point(const unsigned char*& bytes) {
+    Point point;
+    for (float& coordinate : point) {
+        coordinate = finite_coordinate(std::bit_cast<float>(read_u32(bytes)));
+        bytes += 4;
+    }
+    return point;
+}
+
+StlDocument read_binary(std::istream& input, std::string name, std::uint32_t count,
+                        const Progress& progress) {
+    StlDocument document{{}, std::move(name), StlFormat::binary};
+    if (progress) {
+        progress(0, count);
+    }
+    if (count > document.triangles.max_size()) {
+        throw FormatError("Binary STL contains too many facets");
+    }
+    document.triangles.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        std::array<unsigned char, binary_facet_size> bytes;
+        read_bytes(input, bytes);
+        const unsigned char* field = bytes.data();
+        Triangle triangle;
+        triangle.normal = read_binary_point(field);
+        for (auto& vertex : triangle.vertices) {
+            vertex = read_binary_point(field);
+        }
+        triangle.attribute = static_cast<std::uint16_t>(field[0] | (field[1] << 8));
+        document.triangles.push_back(triangle);
+        if (progress) {
+            progress(index + 1, count);
+        }
+    }
+    return document;
+}
+
+void expect(std::istream& input, std::string_view expected) {
+    std::string token;
+    if (!(input >> token) || token != expected) {
+        throw FormatError("Expected '" + std::string(expected) + "' in ASCII STL");
+    }
+}
+
+float read_ascii_coordinate(std::istream& input) {
+    std::string token;
+    if (!(input >> token)) {
+        throw FormatError("Missing coordinate in ASCII STL");
+    }
+
+    float coordinate = 0;
+    if (!parse_coordinate(token, coordinate)) {
+        throw FormatError("Invalid coordinate in ASCII STL");
+    }
+    return coordinate;
+}
+
+Point read_ascii_point(std::istream& input) {
+    Point point;
+    for (float& coordinate : point) {
+        coordinate = read_ascii_coordinate(input);
+    }
+    return point;
+}
+
+Triangle read_ascii_facet(std::istream& input) {
+    Triangle triangle;
+    expect(input, "normal");
+    triangle.normal = read_ascii_point(input);
+    expect(input, "outer");
+    expect(input, "loop");
+    for (auto& vertex : triangle.vertices) {
+        expect(input, "vertex");
+        vertex = read_ascii_point(input);
+    }
+    expect(input, "endloop");
+    expect(input, "endfacet");
+    return triangle;
+}
+
+std::string read_name_line(std::istream& input) {
+    std::string line;
+    std::getline(input, line);
+    if (std::ranges::any_of(line, [](unsigned char character) {
+            return character != '\t' && character != '\r' && (character < 32 || character > 126);
+        })) {
+        throw FormatError("Invalid byte in ASCII STL solid name");
+    }
+    return line;
+}
+
+StlDocument read_ascii(std::istream& input, const Progress& progress) {
+    expect(input, "solid");
+    StlDocument document{{}, display_name(read_name_line(input)), StlFormat::ascii};
+    if (progress) {
+        progress(0, 0);
+    }
+
+    for (;;) {
+        std::string token;
+        while (input >> token && token == "facet") {
+            document.triangles.push_back(read_ascii_facet(input));
+            if (progress) {
+                progress(document.triangles.size(), 0);
+            }
+        }
+        if (token != "endsolid") {
+            throw FormatError("Expected 'facet' or 'endsolid' in ASCII STL");
+        }
+        read_name_line(input);
+        if (!(input >> token)) {
+            if (!input.eof() || input.bad()) {
+                throw FormatError("Could not read ASCII STL input");
+            }
+            break;
+        }
+        if (token != "solid") {
+            throw FormatError("Expected another 'solid' or end of ASCII STL input");
+        }
+        read_name_line(input);
+    }
+
+    if (progress && !document.triangles.empty()) {
+        progress(document.triangles.size(), document.triangles.size());
+    }
+    return document;
+}
+
+void write_binary_point(unsigned char*& bytes, const Point& point) {
+    for (const float coordinate : point) {
+        write_u32(bytes, std::bit_cast<std::uint32_t>(finite_coordinate(coordinate)));
+        bytes += 4;
+    }
+}
+
+void write_binary(std::ostream& output, const StlDocument& document, const std::string& name) {
+    if (document.triangles.size() > std::numeric_limits<std::uint32_t>::max()) {
+        throw FormatError("Too many facets for a binary STL");
+    }
+
+    std::array<unsigned char, binary_header_size> header{};
+    std::copy_n(name.begin(), std::min(name.size(), binary_name_size), header.begin());
+    write_u32(header.data() + binary_name_size, static_cast<std::uint32_t>(document.triangles.size()));
+    write_bytes(output, header);
+
+    for (const auto& triangle : document.triangles) {
+        std::array<unsigned char, binary_facet_size> bytes;
+        unsigned char* field = bytes.data();
+        write_binary_point(field, triangle.normal);
+        for (const auto& vertex : triangle.vertices) {
+            write_binary_point(field, vertex);
+        }
+        field[0] = static_cast<unsigned char>(triangle.attribute);
+        field[1] = static_cast<unsigned char>(triangle.attribute >> 8);
+        write_bytes(output, bytes);
+    }
+}
+
+void write_ascii_point(std::ostream& output, const Point& point) {
+    for (const float coordinate : point) {
+        output << ' ' << finite_coordinate(coordinate);
+    }
+    output << '\n';
+}
+
+void write_ascii(std::ostream& output, const StlDocument& document, const std::string& name) {
+    output << std::setprecision(std::numeric_limits<float>::max_digits10);
+    output << "solid " << name << '\n';
+    for (const auto& triangle : document.triangles) {
+        output << "  facet normal";
+        write_ascii_point(output, triangle.normal);
+        output << "    outer loop\n";
+        for (const auto& vertex : triangle.vertices) {
+            output << "      vertex";
+            write_ascii_point(output, vertex);
+        }
+        output << "    endloop\n  endfacet\n";
+        if (!output) {
+            throw FormatError("Could not write STL output");
+        }
+    }
+    output << "endsolid " << name << '\n';
+}
+
+} // namespace
+
+StlDocument read_stl(std::istream& input, StlFormat format, const Progress& progress) {
+    if (format != StlFormat::automatic && format != StlFormat::ascii && format != StlFormat::binary) {
+        throw FormatError("Choose automatic, ASCII, or binary for STL input");
+    }
+    if (!input) {
+        throw FormatError("Could not read STL input");
+    }
+    std::istream source(nullptr);
+    source.imbue(std::locale::classic());
+    source.rdbuf(input.rdbuf());
+    source.seekg(0, std::ios::end);
+    const std::streamoff size = source.tellg();
+    if (size < 0 || !source.seekg(0)) {
+        throw FormatError("Could not seek in STL input");
+    }
+
+    std::array<unsigned char, binary_header_size> header;
+    if (size >= static_cast<std::streamoff>(binary_header_size) &&
+        source.read(reinterpret_cast<char*>(header.data()), header.size())) {
+        const auto count = read_u32(header.data() + binary_name_size);
+        const auto expected_size = binary_header_size + std::uint64_t{binary_facet_size} * count;
+        if (static_cast<std::uint64_t>(size) == expected_size) {
+            if (format == StlFormat::ascii) {
+                throw FormatError("Expected ASCII STL and found a binary STL header");
+            }
+            const auto* name = reinterpret_cast<const char*>(header.data());
+            const auto* end = std::find(name, name + binary_name_size, '\0');
+            return read_binary(source, display_name({name, static_cast<std::size_t>(end - name)}),
+                               count, progress);
+        }
+    } else if (source.bad()) {
+        throw FormatError("Could not read STL input");
+    }
+
+    if (format == StlFormat::binary) {
+        throw FormatError("Binary STL size does not match its header");
+    }
+    // Text-mode file buffers can translate CRLF after measuring the byte size.
+    source.clear();
+    if (!source.seekg(0)) {
+        throw FormatError("Could not seek in STL input");
+    }
+    return read_ascii(source, progress);
+}
+
+void write_stl(std::ostream& output, const StlDocument& document, StlFormat output_format) {
+    if (!output) {
+        throw FormatError("Could not write STL output");
+    }
+    std::ostream destination(nullptr);
+    destination.imbue(std::locale::classic());
+    destination.rdbuf(output.rdbuf());
+
+    switch (output_format) {
+        case StlFormat::ascii:
+            write_ascii(destination, document, display_name(document.name));
+            break;
+        case StlFormat::binary:
+            write_binary(destination, document, display_name(document.name));
+            break;
+        default:
+            throw FormatError("Choose ASCII or binary for STL output");
+    }
+
+    if (!destination) {
+        throw FormatError("Could not write STL output");
+    }
+}
+
+} // namespace stl2obj

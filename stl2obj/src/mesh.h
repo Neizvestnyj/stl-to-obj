@@ -1,0 +1,28 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <stdexcept>
+#include <vector>
+
+namespace stl2obj {
+
+using Point = std::array<float, 3>;
+
+struct Triangle {
+    Point normal{};
+    std::array<Point, 3> vertices{};
+    std::uint16_t attribute{};
+};
+
+using Mesh = std::vector<Triangle>;
+using Progress = std::function<void(std::size_t done, std::size_t total)>;
+
+class FormatError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+} // namespace stl2obj

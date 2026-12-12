@@ -10,3 +10,7 @@ foreach(test IN ITEMS obj_to_stl stl_modes empty_mesh)
         WORKING_DIRECTORY "${test_dir}"
     )
 endforeach()
+
+add_executable(stl2obj_test_stl test_stl.cpp)
+target_link_libraries(stl2obj_test_stl PRIVATE stl2obj_core)
+add_test(NAME native.stl_codec COMMAND stl2obj_test_stl)
