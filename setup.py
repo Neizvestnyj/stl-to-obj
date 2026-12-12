@@ -1,10 +1,10 @@
 from setuptools import setup, Extension
+from setuptools.command.build_ext import build_ext
 
 import sys
 import os
 import re
 from pathlib import Path
-import platform
 
 try:
     from Cython.Build import cythonize
@@ -33,15 +33,6 @@ def get_version() -> str:
 __name__ = 'stl2obj'
 
 current_dir = Path(__file__).absolute().parent
-stl2obj_dir = os.path.join(current_dir, __name__)
-print(f"{__name__} directory: {stl2obj_dir}")
-
-if platform.system() == 'Windows':
-    extra_compile_args = []
-elif platform.system() == 'Darwin':
-    extra_compile_args = ['-std=c++11', '-stdlib=libc++']
-else:
-    extra_compile_args = ['-std=c++11']
 
 with open(os.path.join(current_dir, 'requirements.txt')) as req_f:
     requirements = []
@@ -50,31 +41,40 @@ with open(os.path.join(current_dir, 'requirements.txt')) as req_f:
     for line in lines:
         requirements.append(line.replace('\n', '').strip())
 
-cpp_sources = []
-path_to_src = os.path.join(stl2obj_dir, 'src')
+source_dir = Path(__name__) / "src"
+source_list = source_dir / "sources.txt"
+cpp_sources = [
+    (source_dir / source).as_posix()
+    for source in (current_dir / source_list).read_text(encoding="utf-8").splitlines()
+    if source
+]
 
-# check if all files are included
-for fd, sub_fds, fns in os.walk(path_to_src):
-    for fn in fns:
-        path_to_file = os.path.join(fd, fn)
-        name, ext = os.path.splitext(path_to_file)
 
-        if ext == '.cpp':
-            cpp_sources.append(path_to_file)
+class Cxx20BuildExt(build_ext):
+    def build_extensions(self):
+        if self.compiler.compiler_type == "msvc":
+            flags = ["/std:c++20", "/utf-8"]
+        else:
+            flags = ["-std=c++20"]
+            if sys.platform == "darwin":
+                flags.append("-stdlib=libc++")
+        for extension in self.extensions:
+            extension.extra_compile_args.extend(flags)
+        super().build_extensions()
 
-additional_files = [os.path.join(path_to_src, src) for src in cpp_sources]
 
 extensions = [
     Extension(name=f'{__name__}',
-              sources=[f'{stl2obj_dir}/{__name__}.pyx', *additional_files],
+              sources=[f'{__name__}/{__name__}.pyx', *cpp_sources],
+              depends=[source_list.as_posix()],
               language='c++',
-              extra_compile_args=extra_compile_args,
               ),
 ]
 
 setup(name=__name__,
       version=get_version(),
       ext_modules=cythonize(extensions),
+      cmdclass={"build_ext": Cxx20BuildExt},
       install_requires=requirements,
       include_package_data=True,
       # Disable zip_safe, because:

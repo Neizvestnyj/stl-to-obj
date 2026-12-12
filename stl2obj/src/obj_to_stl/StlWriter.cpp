@@ -1,5 +1,6 @@
 #include "StlWriter.h"
 
+#include <cstdint>
 #include <fstream>
 
 using namespace std;

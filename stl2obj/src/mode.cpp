@@ -2,6 +2,7 @@
 #include <iostream>
 #include <string>
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 
 #include "mode.h"

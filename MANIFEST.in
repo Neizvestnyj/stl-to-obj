@@ -7,6 +7,7 @@ exclude build.cmd build.sh CMakeLists.txt .gitignore
 exclude .githubbuild_and_publish.yaml
 
 recursive-include stl2obj/src *.h *.cpp
+include stl2obj/src/sources.txt
 recursive-include stl2obj *.pyx *.py
 
 recursive-exclude examples *
