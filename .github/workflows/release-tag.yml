@@ -1,0 +1,62 @@
+name: Prepare production release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  tag:
+    name: Tag the tested release commit
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-26.04
+    concurrency:
+      group: prepare-production-release
+      queue: max
+    permissions:
+      actions: write
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create the tag and start the release
+        shell: bash
+        env:
+          CI_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(python3 .github/scripts/release_metadata.py)
+          if [[ -z "$tag" ]]; then
+            echo 'No new stable version to release.'
+            exit 0
+          fi
+
+          ref="refs/tags/$tag"
+          if git show-ref --verify --quiet "$ref"; then
+            dispatched=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs" \
+              -f head_sha="$CI_SHA" -f per_page=100 --paginate |
+              jq -rs --arg title "Publish $tag" 'any(.[].workflow_runs[]; .display_title == $title)')
+            if [[ "$dispatched" == true ]]; then
+              echo "The release workflow has already started for $tag."
+              exit 0
+            fi
+          else
+            master_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)
+            if [[ "$master_sha" != "$CI_SHA" ]]; then
+              echo 'Master has moved since this CI run.'
+              exit 0
+            fi
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$ref" -f sha="$CI_SHA" >/dev/null
+          fi
+
+          # A ref created with GITHUB_TOKEN does not trigger a push workflow.
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag" -f publish-to-pypi=true

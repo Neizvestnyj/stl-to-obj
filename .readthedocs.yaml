@@ -1,0 +1,21 @@
+version: 2
+
+build:
+  os: ubuntu-24.04
+  tools:
+    python: "3.14"
+  apt_packages:
+    - g++
+  jobs:
+    install:
+      - uv sync --locked --no-default-groups --group docs --no-editable
+
+# Let Read the Docs create the uv environment used by the install job.
+python:
+  install:
+    - method: uv
+      command: sync
+
+sphinx:
+  configuration: docs/source/conf.py
+  fail_on_warning: true

@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stl2obj"
-version = "1.0.1"
+version = "1.1.0"
 description = "Convert between STL and OBJ meshes with a C++20 extension"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [{ name = "Neizvestnyj" }]
-keywords = ["stl", "obj", "mesh", "cython"]
+keywords = ["stl", "obj", "mesh", "cython", "3d", "3d-printing", "cad", "geometry", "converter"]
 classifiers = [
     "Programming Language :: C++",
     "Programming Language :: Python :: 3 :: Only",
@@ -27,6 +27,9 @@ classifiers = [
 ]
 dependencies = []
 
+[project.scripts]
+stl2obj = "stl2obj.__main__:main"
+
 [project.urls]
 Repository = "https://github.com/Neizvestnyj/stl-to-obj"
 Issues = "https://github.com/Neizvestnyj/stl-to-obj/issues"
@@ -39,3 +42,6 @@ docs = ["sphinx", "sphinx-rtd-theme"]
 [tool.setuptools]
 packages = ["stl2obj"]
 include-package-data = false
+
+[tool.setuptools.package-data]
+stl2obj = ["py.typed", "*.pyi"]

@@ -7,6 +7,9 @@ On CPython 3.10 through 3.14, install the package with pip.
 
    python -m pip install stl2obj
 
+This installs the Python API and the ``stl2obj`` command. You can also run the
+command as ``python -m stl2obj``.
+
 Source builds require a C++20 toolchain and Python development headers.
 Install uv for development, sync the locked environment and run the Python suite.
 
@@ -24,8 +27,8 @@ these commands from a Visual Studio developer shell.
    cmake --build build/native --config Release
    ctest --test-dir build/native -C Release --output-on-failure
 
-The CLI accepts an input path and an output path. Use the platform-specific
-executable path in the build directory.
+The standalone executable accepts an input path and an output path. Use the
+platform-specific executable path in the build directory.
 
 .. code-block:: sh
 

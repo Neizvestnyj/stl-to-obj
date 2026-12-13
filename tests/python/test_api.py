@@ -1,5 +1,7 @@
 import shutil
 import struct
+import subprocess
+import sys
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from importlib.metadata import version
@@ -8,7 +10,7 @@ from threading import Barrier
 
 import pytest
 
-from stl2obj import Stl2Obj, __version__
+from stl2obj import Stl2Obj, __version__, convert, stl_mode_converter
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -104,6 +106,19 @@ def test_debug_flag_controls_native_logging(tmp_path, capfd):
     converter.convert(source, destination, False)
     assert capfd.readouterr() == ("", "")
     converter.convert(source, destination)
+    captured = capfd.readouterr()
+    assert "Conversion complete" in captured.out
+    assert captured.err == ""
+
+
+def test_module_convert_is_quiet_by_default(tmp_path, capfd):
+    source = FIXTURES / "triangle-ascii.stl"
+    destination = tmp_path / "triangle.obj"
+    assert convert(source, destination) is None
+    assert obj_vertices(destination) == TRIANGLE
+    assert capfd.readouterr() == ("", "")
+
+    convert(source, destination, debug=True)
     captured = capfd.readouterr()
     assert "Conversion complete" in captured.out
     assert captured.err == ""
@@ -205,11 +220,19 @@ def test_argument_validation_does_not_invoke_native_callbacks(tmp_path):
     assert not destination.exists()
 
 
-@pytest.mark.parametrize("method", ["convert", "stl_mode_converter"])
-def test_completion_once_after_progress(method, tmp_path):
+@pytest.mark.parametrize(
+    ("convert_mesh", "suffix"),
+    [
+        (Stl2Obj().convert, ".obj"),
+        (Stl2Obj().stl_mode_converter, ".stl"),
+        (convert, ".obj"),
+        (stl_mode_converter, ".stl"),
+    ],
+    ids=["class-convert", "class-stl-mode", "module-convert", "module-stl-mode"],
+)
+def test_completion_once_after_progress(convert_mesh, suffix, tmp_path):
     events = []
-    suffix = "obj" if method == "convert" else "stl"
-    destination = tmp_path / f"triangle.{suffix}"
+    destination = tmp_path / f"triangle{suffix}"
 
     def finished(code):
         assert destination.is_file()
@@ -220,14 +243,57 @@ def test_completion_once_after_progress(method, tmp_path):
         events.append(("progress", increment))
         return False
 
-    convert = getattr(Stl2Obj(), method)
-    assert convert(
+    assert convert_mesh(
         FIXTURES / "triangle-ascii.stl",
         destination,
         callback=finished,
         progress_callback=progress,
     ) is None
     assert events == [("progress", 1)] * 100 + [("finished", 0)]
+
+
+@pytest.mark.parametrize(
+    ("source", "suffix", "args", "read_vertices"),
+    [
+        ("triangle-ascii.stl", ".obj", [], obj_vertices),
+        ("triangle.obj", ".stl", [], binary_stl_vertices),
+        ("triangle-ascii.stl", ".stl", ["--mode", "ASCII"], binary_stl_vertices),
+    ],
+)
+def test_cli_converts_mesh(source, suffix, args, read_vertices, tmp_path):
+    output = tmp_path / f"mesh with spaces{suffix}"
+    result = subprocess.run(
+        [sys.executable, "-m", "stl2obj", str(FIXTURES / source), str(output), *args],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (result.stdout, result.stderr) == ("", "")
+    assert read_vertices(output) == TRIANGLE
+
+
+@pytest.mark.parametrize(
+    ("args", "status", "message"),
+    [
+        ([], 1, "stl2obj:"),
+        (["--mode", "invalid"], 2, "invalid choice"),
+    ],
+)
+def test_cli_reports_errors_on_stderr(args, status, message, tmp_path):
+    source = tmp_path / "corrupt.obj"
+    source.write_text("v invalid 0 0\n", encoding="utf-8")
+    output = tmp_path / "existing.stl"
+    output.write_bytes(b"original")
+    result = subprocess.run(
+        [sys.executable, "-m", "stl2obj", str(source), str(output), *args],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == status
+    assert result.stdout == ""
+    assert message in result.stderr
+    assert "Traceback" not in result.stderr
+    assert output.read_bytes() == b"original"
 
 
 def test_progress_failure_preserves_traceback_and_output(tmp_path):
