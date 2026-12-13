@@ -8,7 +8,7 @@ Convert STL to OBJ and OBJ to binary STL using a C++20 extension. The Python pac
 python -m pip install stl2obj
 ```
 
-Building from source requires a C++20 compiler and Python development headers for your interpreter.
+Building from source requires a C++20 compiler and Python development headers for your interpreter. The macOS deployment target defaults to 11.0.
 
 ## Convert a mesh
 
