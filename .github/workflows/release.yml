@@ -147,12 +147,12 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Check distribution metadata with Twine
-        run: uv run --locked --python 3.14 --no-install-project twine check --strict dist/*
+        run: uv run --locked --python 3.14 --only-group dev twine check --strict dist/*
       - name: Check sdist files and all 25 wheel tags
         env:
           RELEASE_VERSION: ${{ needs.sdist.outputs.version }}
         run: |
-          uv run --locked --python 3.14 --no-install-project python - <<'PY'
+          uv run --locked --python 3.14 --only-group dev python - <<'PY'
           import os
           import tarfile
           import tomllib
