@@ -60,6 +60,10 @@ If Buildozer's SDK download fails, use the [current Android command-line tools](
 
 ## Release and credits
 
-The release workflow verifies the source distribution and the installed wheels. After one-time Trusted Publishing setup, pushing a tag matching the package version, such as `v1.0.0`, publishes to PyPI. The manual workflow supports a build-only rehearsal and a separate TestPyPI environment.
+The release workflow verifies the source distribution and the installed wheels. Add a dated section for the version to
+[`CHANGELOG.md`](https://github.com/Neizvestnyj/stl-to-obj/blob/master/CHANGELOG.md) before pushing its matching tag,
+such as `v1.0.0`. After one-time Trusted Publishing setup, the workflow uploads to PyPI and publishes a GitHub Release
+with the changelog notes and a PyPI link. If the GitHub Release job fails, rerun that job to reuse the successful PyPI
+upload. The manual workflow supports a build-only rehearsal and a separate TestPyPI environment.
 
 Project by [Neizvestnyj](https://github.com/Neizvestnyj), with historical contributions from [psychowasp](https://github.com/psychowasp), [Amir Baserinia](https://github.com/baserinia) and [psaghelyi](https://github.com/psaghelyi). The original native implementation drew on [baserinia/stl2obj](https://github.com/baserinia/stl2obj) and [psaghelyi/obj2stl](https://github.com/psaghelyi/obj2stl). The current codecs replace those historical implementations. See [LICENSE](https://github.com/Neizvestnyj/stl-to-obj/blob/v1.0.0/LICENSE).
