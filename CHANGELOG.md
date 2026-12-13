@@ -4,6 +4,22 @@ Use [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Date each version by its latest included change. Version links show the corresponding changes.
 
+## [1.1.0] - 2026-12-13
+
+### Added
+
+- Add module-level `convert()` and `stl_mode_converter()` functions. The module-level `convert()` is quiet by default.
+- Install the `stl2obj` command and support `python -m stl2obj`. Use `--mode` to select the input encoding for STL-to-STL conversion.
+- Ship PEP 561 type information for the Python API, including the native `Stl2Obj` class.
+
+### Changed
+
+- Document the new API and command, update README links to follow `master`, and add PyPI keywords for 3D printing, CAD, and geometry.
+
+### Fixed
+
+- Restore Read the Docs builds from the locked documentation dependencies.
+
 ## [1.0.1] - 2026-12-13
 
 ### Added
@@ -36,5 +52,64 @@ Date each version by its latest included change. Version links show the correspo
 - Preserve vertex coordinates and face winding in both conversion directions. Fix the X/Z swap in STL-to-OBJ conversion and the coordinate shift applied to OBJ meshes with negative coordinates.
 - Detect binary STL by its structure, including files with a `solid` header. Validate ASCII and binary STL and preserve the original destination on failure.
 
+## [0.3] - 2022-08-14
+
+### Added
+
+- Convert OBJ meshes to STL through the Python API and the native executable.
+
+### Changed
+
+- Update the examples for conversion in both directions.
+
+## [0.2.2] - 2022-08-07
+
+### Changed
+
+- Run conversions in daemon threads in the Kivy example so a conversion in progress does not hold the app open.
+
+### Fixed
+
+- Fix Python progress callback calls and defer the completion callback until the final conversion step when converting ASCII STL to OBJ.
+
+## [0.2.1] - 2022-08-07
+
+### Changed
+
+- Reduce the source distribution size and remove the `setuptools_scm` build dependency.
+- Remove the Python 3.11 classifier.
+
+## [0.2] - 2022-08-07
+
+### Added
+
+- Convert between ASCII and binary STL with `stl_mode_converter()`.
+- Add Sphinx documentation for installation, usage, and examples.
+
+### Changed
+
+- Build Linux and macOS distribution artifacts in a dedicated workflow.
+- Update the package's PyPI keywords and classifiers.
+
+## [0.2.dev0] - 2022-08-07
+
+### Added
+
+- Publish a development preview of 0.2 on PyPI.
+
+## [0.1] - 2022-08-03
+
+### Added
+
+- Publish the first PyPI release with STL-to-OBJ conversion through a Cython extension backed by C++.
+- Provide Python callbacks for conversion progress and completion.
+
+[1.1.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/0.3...v1.0.0
+[0.3]: https://github.com/Neizvestnyj/stl-to-obj/compare/0.2.2...0.3
+[0.2.2]: https://github.com/Neizvestnyj/stl-to-obj/compare/0.2.1...0.2.2
+[0.2.1]: https://github.com/Neizvestnyj/stl-to-obj/compare/0.2...0.2.1
+[0.2]: https://github.com/Neizvestnyj/stl-to-obj/compare/0.1...0.2
+[0.2.dev0]: https://pypi.org/project/stl2obj/0.2.dev0/
+[0.1]: https://github.com/Neizvestnyj/stl-to-obj/tree/0.1

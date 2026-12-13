@@ -25,11 +25,12 @@
 
 ## Releases
 
-- Use SemVer. Use PATCH for compatible fixes and release workflow changes,
-  MINOR for backward-compatible features, and MAJOR for breaking changes.
-- Keep the version aligned in `pyproject.toml`, `uv.lock`, and `CHANGELOG.md`.
-  While working on the same release, update its section and date it by the
-  latest change included in that version.
+- Choose the next SemVer version for every pull request. Use PATCH for
+  compatible fixes and release workflow changes, MINOR for backward-compatible
+  features, and MAJOR for breaking changes.
+- Before completing a pull request, bump the version in `pyproject.toml` and
+  `uv.lock` and add a matching release entry to `CHANGELOG.md` in the same
+  pull request. Date the entry by its latest included change.
 - Keep changelog notes in English. Use dated `## [X.Y.Z] - YYYY-MM-DD`
   headings, group changes by outcome, and add version comparison links.
 - Release from a `vX.Y.Z` tag that matches the package version. Publish the
