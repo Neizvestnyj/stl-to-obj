@@ -1,4 +1,4 @@
-include LICENSE README.md CMakeLists.txt
+include LICENSE README.md CHANGELOG.md CMakeLists.txt
 include stl2obj/_native.pyx stl2obj/src/sources.txt
 recursive-include stl2obj/src *.h *.cpp
 recursive-include tests CMakeLists.txt *.cpp *.py *.obj *.stl *.md
