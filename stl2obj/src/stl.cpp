@@ -84,7 +84,7 @@ StlDocument read_binary(std::istream& input, std::string name, std::uint32_t cou
     if (progress) {
         progress(0, count);
     }
-    if (count > document.triangles.max_size()) {
+    if (std::cmp_greater(count, document.triangles.max_size())) {
         throw FormatError("Binary STL contains too many facets");
     }
     document.triangles.reserve(count);
