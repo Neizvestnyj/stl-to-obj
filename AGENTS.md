@@ -25,9 +25,11 @@
 
 ## Releases
 
-- Use SemVer. When preparing a package release, align the versions in
-  `pyproject.toml`, `uv.lock`, and `CHANGELOG.md`. A workflow-only change does
-  not require a new package version.
+- Use SemVer. Use PATCH for compatible fixes and release workflow changes,
+  MINOR for backward-compatible features, and MAJOR for breaking changes.
+- Keep the version aligned in `pyproject.toml`, `uv.lock`, and `CHANGELOG.md`.
+  While working on the same release, update its section and date it by the
+  latest change included in that version.
 - Keep changelog notes in English. Use dated `## [X.Y.Z] - YYYY-MM-DD`
   headings, group changes by outcome, and add version comparison links.
 - Release from a `vX.Y.Z` tag that matches the package version. Publish the
