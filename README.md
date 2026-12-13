@@ -51,10 +51,12 @@ repo_root="$PWD"
 cd examples/kivy_example
 android_build_dir="$(mktemp -d)"
 P4A_stl2obj_DIR="$repo_root" BUILDOZER_BUILD_DIR="$android_build_dir" \
-  uvx --python 3.12 buildozer android debug
+  uvx --python 3.12 --from buildozer==1.6.0 buildozer android debug
 ```
 
-Use a fresh build directory after editing the native sources. From a published tag, the demo can build with its default recipe URL. It creates `sample.stl` and `sample.obj` in its app data directory so you can test both directions without copying external files. The [iOS recipe](https://github.com/Neizvestnyj/stl-to-obj/tree/v1.0.0/recipes/ios/stl2obj) is experimental.
+Keep that build directory outside the checkout when using a local source copy, and use a fresh directory after editing native sources. From a published tag, the demo can build with its default recipe URL. It creates `sample.stl` and `sample.obj` in its app data directory so you can test both directions without copying external files. The [iOS recipe](https://github.com/Neizvestnyj/stl-to-obj/tree/v1.0.0/recipes/ios/stl2obj) is experimental.
+
+If Buildozer's SDK download fails, use the [current Android command-line tools](https://developer.android.com/tools/sdkmanager) to install `platform-tools`, `platforms;android-36`, and `build-tools;36.0.0`. Set `android.sdk_path` to that SDK and `android.skip_update = True` in the example's spec. Buildozer 1.6.0 looks for `tools/bin/sdkmanager` under the SDK directory, so point that path to `cmdline-tools/latest/bin/sdkmanager` if needed.
 
 ## Release and credits
 
