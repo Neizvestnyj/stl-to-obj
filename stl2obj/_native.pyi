@@ -1,0 +1,25 @@
+from collections.abc import Callable
+from os import PathLike
+from typing import Literal
+
+_Path = str | PathLike[str]
+_Callback = Callable[[int], object]
+_StlMode = Literal["AUTO", "ASCII", "BIN"]
+
+class Stl2Obj:
+    def convert(
+        self,
+        src: _Path,
+        dst: _Path,
+        debug: bool = True,
+        callback: _Callback | None = None,
+        progress_callback: _Callback | None = None,
+    ) -> None: ...
+    def stl_mode_converter(
+        self,
+        src: _Path,
+        dst: _Path,
+        mode: _StlMode = "AUTO",
+        callback: _Callback | None = None,
+        progress_callback: _Callback | None = None,
+    ) -> None: ...
