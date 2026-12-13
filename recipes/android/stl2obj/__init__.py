@@ -1,22 +1,18 @@
-from pythonforandroid.recipe import CythonRecipe
+from os import environ
 
-'''
-don't use `install_in_hostpython = True` because it provokes an `setuptools` error
-`import _distutils_hack.override # noqa: f401`
-'''
+from pythonforandroid.recipe import PyProjectRecipe
 
 
-class Stl2ObjRecipe(CythonRecipe):
-    version = 'master'
-    name = 'stl2obj'
-    url = f"https://github.com/Neizvestnyj/stl-to-obj/archive/{version}.zip"
+class Stl2ObjRecipe(PyProjectRecipe):
+    version = "1.0.0"
+    name = "stl2obj"
+    url = "https://github.com/Neizvestnyj/stl-to-obj/archive/refs/tags/v{version}.tar.gz"
+    need_stl_shared = True
 
-    depends = ['setuptools', 'cython']
-
-    def get_recipe_env(self, arch):
-        env = super().get_recipe_env(arch)
-        env['LDFLAGS'] += ' -lc++_shared'
-        return env
+    def check_prebuilt(self, arch, msg=""):
+        if "P4A_stl2obj_DIR" in environ:
+            return False
+        return super().check_prebuilt(arch, msg)
 
 
 recipe = Stl2ObjRecipe()

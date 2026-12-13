@@ -8,58 +8,35 @@ class MeshData(object):
         self.vertices = []
         self.indices = []
 
-    def calculate_normals(self):
-        for i in range(len(self.indices) // 3):
-            fi = i * 3
-            v1i = self.indices[fi]
-            v2i = self.indices[fi + 1]
-            v3i = self.indices[fi + 2]
 
-            vs = self.vertices
-            p1 = [vs[v1i + c] for c in range(3)]
-            p2 = [vs[v2i + c] for c in range(3)]
-            p3 = [vs[v3i + c] for c in range(3)]
-
-            u, v = [0, 0, 0], [0, 0, 0]
-            for j in range(3):
-                v[j] = p2[j] - p1[j]
-                u[j] = p3[j] - p1[j]
-
-            n = [0, 0, 0]
-            n[0] = u[1] * v[2] - u[2] * v[1]
-            n[1] = u[2] * v[0] - u[0] * v[2]
-            n[2] = u[0] * v[1] - u[1] * v[0]
-
-            for k in range(3):
-                self.vertices[v1i + 3 + k] = n[k]
-                self.vertices[v2i + 3 + k] = n[k]
-                self.vertices[v3i + 3 + k] = n[k]
+def face_normal(first, second, third):
+    ux, uy, uz = (end - start for end, start in zip(second, first))
+    vx, vy, vz = (end - start for end, start in zip(third, first))
+    return uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
 
 
 class ObjFile:
     def finish_object(self):
-        if self._current_object is None:
+        if not self.faces:
             return
 
-        mesh = MeshData()
+        mesh = MeshData(name=self._current_object)
         idx = 0
         for f in self.faces:
             verts = f[0]
             norms = f[1]
             tcs = f[2]
-            for i in range(3):
+            first, second, third = verts[:3]
+            positions = [self.vertices[index - 1] for index in (first, second, third)]
+            fallback_normal = face_normal(*positions) if -1 in norms[:3] else None
+            for i, v in enumerate(positions):
                 # get normal components
-                n = (0.0, 0.0, 0.0)
-                if norms[i] != -1:
-                    n = self.normals[norms[i] - 1]
+                n = fallback_normal if norms[i] == -1 else self.normals[norms[i] - 1]
 
                 # get texture coordinate components
                 t = (0.0, 0.0)
                 if tcs[i] != -1:
                     t = self.texcoords[tcs[i] - 1]
-
-                # get vertex components
-                v = self.vertices[verts[i] - 1]
 
                 data = [v[0], v[1], v[2], n[0], n[1], n[2], t[0], t[1]]
                 mesh.vertices.extend(data)
@@ -69,7 +46,6 @@ class ObjFile:
             idx += 3
 
         self.objects[self._current_object] = mesh
-        # mesh.calculate_normals()
         self.faces = []
 
     def __init__(self, filename, swapyz=False):

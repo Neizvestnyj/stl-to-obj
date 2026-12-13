@@ -1,190 +1,195 @@
+from pathlib import Path
+from threading import Thread
+
 from kivy.app import App
+from kivy.clock import mainthread
 from kivy.lang.builder import Builder
-from kivy.uix.modalview import ModalView
 from kivy.logger import Logger
-from kivy.graphics.vertex_instructions import GraphicException
+from kivy.properties import BooleanProperty
+from kivy.uix.modalview import ModalView
 
 from render import Renderer
-
 from stl2obj import Stl2Obj
-import pathlib
-import os
-import time
-import threading
+
+
+SAMPLE_STL = """solid sample
+  facet normal 0 0 1
+    outer loop
+      vertex -0.75 -0.5 0
+      vertex 0.75 -0.5 0
+      vertex 0 0.75 0
+    endloop
+  endfacet
+endsolid sample
+"""
+
+SAMPLE_OBJ = """o sample
+v -0.75 -0.5 0
+v 0.75 -0.5 0
+v 0 0.75 0
+f 1 2 3
+"""
 
 KV = """
-BoxLayout:
-    ScrollView:
-        BoxLayout:
-            id: box
-            orientation: 'vertical'
+ScrollView:
+    BoxLayout:
+        orientation: 'vertical'
+        size_hint_y: None
+        height: self.minimum_height
+        spacing: dp(8)
+        padding: dp(16)
+
+        Label:
+            text: 'STL path'
             size_hint_y: None
-            height: self.minimum_height
-            spacing: dp(20)
-            padding: dp(5), dp(20), dp(5), dp(20)
-            
-            TextInput:
-                id: field_stl
-                text: 'Dolphin.stl'
-                size_hint_y: None
-                height: self.minimum_height
-                
-            TextInput:
-                id: field_obj
-                text: 'Dolphin.obj'
-                size_hint_y: None
-                height: self.minimum_height
-                
-            ProgressBar:
-                id: pb
-                
-            Label:
-                id: log_lbl
-                text: ''
-                size_hint_y: None
-                height: self.texture_size[1]
-            
-            Widget:
-                size_hint_y: None
-                height: max(root.height - dp(50 * 3) - field_obj.height * 2 - dp(20 * 7) - dp(20 * 2) - log_lbl.height, dp(10))
-                
+            height: dp(24)
+            text_size: self.size
+            valign: 'middle'
+        TextInput:
+            id: field_stl
+            text: 'sample.stl'
+            multiline: False
+            disabled: app.busy
+            size_hint_y: None
+            height: dp(44)
+
+        Label:
+            text: 'OBJ path'
+            size_hint_y: None
+            height: dp(24)
+            text_size: self.size
+            valign: 'middle'
+        TextInput:
+            id: field_obj
+            text: 'sample.obj'
+            multiline: False
+            disabled: app.busy
+            size_hint_y: None
+            height: dp(44)
+
+        BoxLayout:
+            size_hint_y: None
+            height: dp(48)
+            spacing: dp(8)
             Button:
-                id: run
-                text: 'Run'
-                size_hint_y: None
-                height: dp(50)
-                on_release: app.convert()
-                
+                text: 'STL to OBJ'
+                disabled: app.busy
+                on_release: app.convert('stl')
             Button:
-                id: convert
-                text: 'Convert stl mode'
-                size_hint_y: None
-                height: dp(50)
-                on_release: app.convert_mode()
-                
-            Button:
-                text: 'Preview'
-                id: preview
-                size_hint_y: None
-                height: dp(50)
-                on_release: app.preview()
+                text: 'OBJ to STL'
+                disabled: app.busy
+                on_release: app.convert('obj')
+
+        Button:
+            text: 'Switch STL mode'
+            disabled: app.busy
+            size_hint_y: None
+            height: dp(48)
+            on_release: app.convert('mode')
+
+        Button:
+            text: 'Preview OBJ'
+            disabled: app.busy
+            size_hint_y: None
+            height: dp(48)
+            on_release: app.preview()
+
+        ProgressBar:
+            id: progress
+            size_hint_y: None
+            height: dp(12)
+
+        Label:
+            id: status
+            text: 'Relative paths use the app data folder.'
+            size_hint_y: None
+            height: self.texture_size[1]
+            text_size: self.width, None
 """
 
 
-def run_in_thread(fn):
-    def run(*k, **kw):
-        t = threading.Thread(target=fn, args=k, kwargs=kw)
-        t.daemon = True
-        t.start()
-        return t
-
-    return run
-
-
 class TestApp(App):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.render = None
-        self.view = None
+    busy = BooleanProperty(False)
 
     def build(self):
         return Builder.load_string(KV)
 
     def on_start(self):
-        self.get_files_folder()
-
-    @staticmethod
-    def get_file(file: str):
-        files_folder = os.path.join(pathlib.Path(__file__).parent.resolve(), 'files')
-        return os.path.join(files_folder, file)
-
-    @run_in_thread
-    def convert(self):
-        start_time = time.time()
-        self.reset_widgets(True)
-
-        src = self.get_file(self.root.ids.field_stl.text)
-        dst = self.get_file(self.root.ids.field_obj.text)
-
         try:
-            Stl2Obj().convert(src=src,
-                              dst=dst,
-                              debug=True,
-                              callback=self.callback,
-                              progress_callback=self.progress)
-            print(f'Conversion done behind {time.time() - start_time}')
-        except (FileNotFoundError, TypeError) as e:
-            self.reset_widgets(False)
-            print(e)
+            for name, contents in (("sample.stl", SAMPLE_STL), ("sample.obj", SAMPLE_OBJ)):
+                try:
+                    with (Path(self.user_data_dir) / name).open("x", encoding="ascii") as sample:
+                        sample.write(contents)
+                except FileExistsError:
+                    pass
+        except OSError as error:
+            self.root.ids.status.text = f"Could not create sample files: {error}"
 
-    @run_in_thread
-    def convert_mode(self):
-        self.reset_widgets(True)
+    def get_path(self, text, suffix):
+        path = Path(text.strip())
+        if path.suffix.lower() != suffix:
+            raise ValueError(f"Enter a path ending in {suffix}.")
+        return Path(self.user_data_dir) / path
 
-        stl = self.get_file(self.root.ids.field_stl.text)
-        output = stl.replace('.stl', '-converted.stl')
-
+    def convert(self, direction):
+        ids = self.root.ids
         try:
-            f = open(stl, encoding='latin-1')
-            first_line = f.readline()
-
-            if 'solid' in first_line:
-                # like `get_stl_mode` in c++
-                mode = 'ASCII'
+            stl = self.get_path(ids.field_stl.text, ".stl")
+            if direction == "mode":
+                source = stl
+                destination = stl.with_stem(f"{stl.stem}-converted")
             else:
-                mode = 'BIN'
+                obj = self.get_path(ids.field_obj.text, ".obj")
+                source, destination = (stl, obj) if direction == "stl" else (obj, stl)
+        except (OSError, ValueError) as error:
+            ids.status.text = str(error)
+            return
 
-            self.root.ids.log_lbl.text = f'.stl file in {mode} mode'
+        self.busy = True
+        ids.progress.value = 0
+        ids.status.text = f"Converting {source.name}…"
+        Thread(
+            target=self.run_conversion,
+            args=(source, destination, direction == "mode"),
+            daemon=True,
+        ).start()
 
-            Stl2Obj().stl_mode_converter(src=stl, dst=output, callback=self.callback, progress_callback=self.progress)
-            print('Conversion mode done')
-        except (FileNotFoundError, TypeError) as e:
-            self.reset_widgets(False)
-            print(e)
+    def run_conversion(self, source, destination, switch_mode):
+        converter = Stl2Obj()
+        try:
+            if switch_mode:
+                converter.stl_mode_converter(source, destination, progress_callback=self.progress)
+            else:
+                converter.convert(source, destination, debug=False, progress_callback=self.progress)
+        except Exception as error:
+            Logger.exception("stl2obj: conversion failed")
+            self.finish_conversion(str(error), success=False)
+        else:
+            self.finish_conversion(f"Saved {destination}", success=True)
 
-    def reset_widgets(self, reset: bool):
-        self.root.ids.run.disabled = reset
-        self.root.ids.convert.disabled = reset
-        self.root.ids.preview.disabled = reset
-        self.root.ids.log_lbl.text = ''
-        self.root.ids.pb.value = int(reset)
+    @mainthread
+    def progress(self, increment):
+        self.root.ids.progress.value += increment
 
-    def callback(self, code: int):
-        print(f'Callback code {code}')
-        self.reset_widgets(False)
-
-        if code == -1:
-            raise TypeError
-
-    def progress(self, value: int):
-        self.root.ids.pb.value += value
+    @mainthread
+    def finish_conversion(self, status, success):
+        ids = self.root.ids
+        ids.progress.value = 100 if success else 0
+        ids.status.text = status
+        self.busy = False
 
     def preview(self):
+        ids = self.root.ids
         try:
-            if not self.render:
-                print(self.root.ids.obj)
-                obj = self.get_file(self.root.ids.field_obj.text)
-                self.render = Renderer(source=obj)
-                self.view = ModalView(size_hint=(0.8, 0.8))
-                self.view.add_widget(self.render)
-
-            self.view.open()
-        except (OverflowError, GraphicException) as e:
-            # https://github.com/kivy/kivy/issues/7105#issuecomment-1195393114
-            Logger.critical(msg=f'{e}')
-
-    def get_files_folder(self):
-        """
-        :return:
-        If you want to use example immediately after downloading package
-        """
-
-        files_path = os.path.join(pathlib.Path(__file__).parents[2].resolve(), 'files')
-
-        if os.path.exists(files_path):
-            if any('.stl' in file for file in os.listdir(files_path)):
-                self.root.ids.field_stl.text = os.path.join(files_path, self.root.ids.field_stl.text)
-                self.root.ids.field_obj.text = os.path.join(files_path, self.root.ids.field_obj.text)
+            obj = self.get_path(ids.field_obj.text, ".obj")
+            renderer = Renderer(source=str(obj))
+            view = ModalView(size_hint=(0.8, 0.8))
+            view.add_widget(renderer)
+            view.open()
+        except Exception as error:
+            Logger.exception("stl2obj: preview failed")
+            ids.status.text = f"Could not preview OBJ: {error}"
 
 
-TestApp().run()
+if __name__ == "__main__":
+    TestApp().run()
