@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    branches: [master]
   pull_request:
   workflow_call:
 
@@ -83,3 +83,18 @@ jobs:
           version: ${{ env.UV_VERSION }}
           python-version: '3.14'
       - run: uv run --locked --python 3.14 --no-default-groups --group docs sphinx-build --fail-on-warning --builder html docs/source build/docs
+
+  ci-passed:
+    name: CI passed
+    needs: [native, sanitizers, python, docs]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    permissions: {}
+    steps:
+      - name: Check every CI job result
+        env:
+          CI_RESULTS: ${{ toJSON(needs) }}
+        shell: bash
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$CI_RESULTS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$CI_RESULTS" >/dev/null

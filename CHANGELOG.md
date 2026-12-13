@@ -12,6 +12,7 @@ Date each version by its latest included change. Version links show the correspo
 
 ### Changed
 
+- Run CI once per pull request and report one check for the test matrix, sanitizers, and documentation build.
 - Group changelog entries by release date and change type, with links to compare versions.
 - Document branch naming and English commit and pull request conventions in `AGENTS.md`.
 
