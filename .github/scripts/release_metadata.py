@@ -33,7 +33,13 @@ def release_notes(version: str) -> str:
     notes = re.split(r"^## |^\[[^\]\n]+\]: ", rest, maxsplit=1, flags=re.MULTILINE)[0].strip()
     if not notes:
         raise SystemExit(f"CHANGELOG.md section {version} is empty")
-    return notes
+    comparison = (
+        rf"^\[{re.escape(version)}\]: (https://github\.com/[^/\s]+/[^/\s]+/compare/\S+\.\.\.v?{re.escape(version)})$"
+    )
+    links = re.findall(comparison, changelog, re.MULTILINE)
+    if len(links) != 1:
+        raise SystemExit(f"Expected one GitHub comparison link for version {version} in CHANGELOG.md")
+    return f"**Full Changelog**: {links[0]}\n\n{notes}"
 
 
 def release_tag(commit: str) -> str | None:

@@ -5,7 +5,14 @@ from typing import Literal
 
 from ._native import Stl2Obj
 
-__all__ = ["Stl2Obj", "__version__", "convert", "stl_mode_converter"]
+__all__ = [
+    "Stl2Obj",
+    "__version__",
+    "convert",
+    "convert_bytes",
+    "stl_mode_converter",
+    "transcode_stl_bytes",
+]
 __version__ = version("stl2obj")
 
 _Path = str | PathLike[str]
@@ -33,3 +40,13 @@ def stl_mode_converter(
 ) -> None:
     """Convert between ASCII and binary STL, using mode as the input format."""
     Stl2Obj().stl_mode_converter(src, dst, mode, callback, progress_callback)
+
+
+def convert_bytes(data: bytes | memoryview, src_format: str, dst_format: str) -> bytes:
+    """Convert STL bytes to OBJ or OBJ bytes to binary STL."""
+    return Stl2Obj().convert_bytes(data, src_format, dst_format)
+
+
+def transcode_stl_bytes(data: bytes | memoryview, mode: _StlMode = "AUTO") -> bytes:
+    """Convert STL bytes to the opposite encoding, using mode as the input format."""
+    return Stl2Obj().transcode_stl_bytes(data, mode)

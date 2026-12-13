@@ -9,7 +9,8 @@
   number when there is one, for example `bugfix/42-fix-negative-obj-indices`.
 - Leave commits to the maintainer. Propose English Conventional Commit headers
   of at most 72 characters, for example `ci: publish GitHub releases after PyPI`.
-- Write all pull request titles and descriptions in English.
+- Write all pull request titles and descriptions in English. Keep test results
+  and skipped-test counts out of pull request descriptions.
 - Preserve work already present in the checkout and index. Push branches,
   change tags, and publish releases only when the user explicitly asks.
 

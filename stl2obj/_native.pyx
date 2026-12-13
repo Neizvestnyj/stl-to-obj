@@ -33,6 +33,10 @@ cdef extern from "src/conversion.h" namespace "stl2obj":
         ProgressCallback progress, void* context,
     ) except + nogil
 
+    string convert_bytes(const char* data, size_t length, cpp_bool from_obj) except + nogil
+
+    string transcode_stl_bytes(const char* data, size_t length, const string& mode) except + nogil
+
 
 cdef extern from *:
     """
@@ -81,6 +85,14 @@ cdef str _path_string(object value, str parameter):
     if not path or "\0" in path:
         raise ValueError(f"{parameter} must be nonempty and contain no NUL characters")
     return path
+
+
+cdef bytes _mesh_bytes(object data):
+    if isinstance(data, bytes):
+        return data
+    if isinstance(data, memoryview):
+        return data.tobytes()
+    raise TypeError("data must be bytes or memoryview")
 
 
 cdef void _run_conversion(
@@ -156,3 +168,34 @@ cdef class Stl2Obj:
         if "\0" in mode:
             raise ValueError("mode must contain no NUL characters")
         _run_conversion(src, dst, False, mode, callback, progress_callback)
+
+    def convert_bytes(self, data, src_format, dst_format):
+        """Convert STL bytes to OBJ or OBJ bytes to binary STL."""
+        if not isinstance(src_format, str) or not isinstance(dst_format, str):
+            raise TypeError("src_format and dst_format must be strings")
+        source = str.lower(src_format)
+        destination = str.lower(dst_format)
+        cdef cpp_bool from_obj = (source, destination) == ("obj", "stl")
+        if not from_obj and (source, destination) != ("stl", "obj"):
+            raise ValueError("Expected STL to OBJ or OBJ to STL")
+
+        cdef bytes payload = _mesh_bytes(data)
+        cdef const char* buffer = payload
+        cdef size_t length = len(payload)
+        cdef string result
+        with nogil:
+            result = convert_bytes(buffer, length, from_obj)
+        return <bytes>result
+
+    def transcode_stl_bytes(self, data, mode="AUTO"):
+        """Convert STL bytes to the opposite encoding, using mode as the input format."""
+        if not isinstance(mode, str):
+            raise TypeError("mode must be a string")
+        cdef string cpp_mode = str.encode(mode, "utf-8")
+        cdef bytes payload = _mesh_bytes(data)
+        cdef const char* buffer = payload
+        cdef size_t length = len(payload)
+        cdef string result
+        with nogil:
+            result = transcode_stl_bytes(buffer, length, cpp_mode)
+        return <bytes>result

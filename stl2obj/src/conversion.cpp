@@ -7,15 +7,18 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace fs = std::filesystem;
 
 namespace stl2obj {
 namespace {
 
-enum class Direction { mesh, stl_mode };
+enum class Direction { stl_to_obj, obj_to_stl, stl_mode };
 
 class Cancelled {};
 
@@ -90,15 +93,38 @@ StlFormat input_format(std::string_view mode) {
     throw std::invalid_argument("STL input mode must be AUTO, ASCII, or BIN");
 }
 
+StlDocument read_document(std::istream& input, Direction direction, StlFormat format,
+                          const Progress& progress = {}) {
+    if (direction == Direction::obj_to_stl) {
+        return {read_obj(input, progress), "stl2obj", StlFormat::binary};
+    }
+    return read_stl(input, format, progress);
+}
+
+void write_document(std::ostream& output, const StlDocument& document, Direction direction) {
+    switch (direction) {
+        case Direction::stl_to_obj:
+            write_obj(output, document.triangles, document.name);
+            break;
+        case Direction::obj_to_stl:
+            write_stl(output, document, StlFormat::binary);
+            break;
+        case Direction::stl_mode:
+            write_stl(output, document, document.format == StlFormat::ascii
+                ? StlFormat::binary : StlFormat::ascii);
+            break;
+    }
+}
+
 ConversionResult run(const fs::path& source, const fs::path& destination,
-                     Direction direction, std::string_view mode, bool debug,
+                     std::optional<std::string_view> mode, bool debug,
                      ProgressCallback callback, void* context) {
     int failure_code = 1;
     try {
         const auto source_type = extension(source);
         const auto destination_type = extension(destination);
         const bool from_obj = source_type == ".obj";
-        const bool transcode = direction == Direction::stl_mode;
+        const bool transcode = mode.has_value();
         const bool from_stl = source_type == ".stl";
         failure_code = from_obj && !transcode ? -1 : 1;
         if (transcode ? !(from_stl && destination_type == ".stl")
@@ -108,7 +134,9 @@ ConversionResult run(const fs::path& source, const fs::path& destination,
                                                  : "Expected STL to OBJ or OBJ to STL");
         }
 
-        const StlFormat format = input_format(mode);
+        const auto direction = transcode ? Direction::stl_mode
+            : from_obj ? Direction::obj_to_stl : Direction::stl_to_obj;
+        const StlFormat format = input_format(mode.value_or("AUTO"));
         const fs::path input_path = absolute_file_path(source);
         const fs::path output_path = absolute_file_path(destination);
         if (!fs::is_regular_file(input_path)) {
@@ -124,27 +152,11 @@ ConversionResult run(const fs::path& source, const fs::path& destination,
         }
         input.exceptions(std::ios::badbit);
         ProgressReporter progress(callback, context);
-        const Progress reading = progress.for_reading();
-
-        if (from_obj) {
-            const StlDocument stl{read_obj(input, reading), "stl2obj", StlFormat::binary};
-            write_output(output_path, [&](std::ostream& output) {
-                write_stl(output, stl, StlFormat::binary);
-                progress.finish();
-            });
-        } else {
-            const StlDocument stl = read_stl(input, format, reading);
-            write_output(output_path, [&](std::ostream& output) {
-                if (transcode) {
-                    const auto output_format = stl.format == StlFormat::ascii
-                        ? StlFormat::binary : StlFormat::ascii;
-                    write_stl(output, stl, output_format);
-                } else {
-                    write_obj(output, stl.triangles, stl.name);
-                }
-                progress.finish();
-            });
-        }
+        const auto document = read_document(input, direction, format, progress.for_reading());
+        write_output(output_path, [&](std::ostream& output) {
+            write_document(output, document, direction);
+            progress.finish();
+        });
     } catch (const Cancelled&) {
         return {failure_code, ConversionError::cancelled, "Conversion cancelled by progress callback"};
     } catch (const FormatError& error) {
@@ -160,6 +172,21 @@ ConversionResult run(const fs::path& source, const fs::path& destination,
     return {0, ConversionError::none, {}};
 }
 
+std::string run_bytes(const char* data, std::size_t length, Direction direction, StlFormat format) {
+    try {
+        std::istringstream input(std::string(data, length), std::ios::binary);
+        input.exceptions(std::ios::badbit);
+        const auto document = read_document(input, direction, format);
+        std::ostringstream output(std::ios::binary);
+        output.exceptions(std::ios::badbit | std::ios::failbit);
+        write_document(output, document, direction);
+        return std::move(output).str();
+    } catch (const FormatError& error) {
+        // Cython translates std::invalid_argument to ValueError.
+        throw std::invalid_argument(error.what());
+    }
+}
+
 fs::path utf8_path(const std::string& value) {
     return fs::path(std::u8string(value.begin(), value.end()));
 }
@@ -168,7 +195,7 @@ fs::path utf8_path(const std::string& value) {
 
 ConversionResult convert_file(const fs::path& source, const fs::path& destination, bool debug,
                               ProgressCallback progress, void* context) {
-    return run(source, destination, Direction::mesh, "AUTO", debug, progress, context);
+    return run(source, destination, std::nullopt, debug, progress, context);
 }
 
 ConversionResult convert_utf8(const std::string& source, const std::string& destination,
@@ -179,8 +206,17 @@ ConversionResult convert_utf8(const std::string& source, const std::string& dest
 ConversionResult transcode_stl_utf8(const std::string& source, const std::string& destination,
                                     const std::string& input_mode,
                                     ProgressCallback progress, void* context) {
-    return run(utf8_path(source), utf8_path(destination), Direction::stl_mode, input_mode,
+    return run(utf8_path(source), utf8_path(destination), std::string_view(input_mode),
                false, progress, context);
+}
+
+std::string convert_bytes(const char* data, std::size_t length, bool from_obj) {
+    const auto direction = from_obj ? Direction::obj_to_stl : Direction::stl_to_obj;
+    return run_bytes(data, length, direction, StlFormat::automatic);
+}
+
+std::string transcode_stl_bytes(const char* data, std::size_t length, const std::string& mode) {
+    return run_bytes(data, length, Direction::stl_mode, input_format(mode));
 }
 
 } // namespace stl2obj
