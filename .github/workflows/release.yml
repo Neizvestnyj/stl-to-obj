@@ -1,0 +1,273 @@
+name: Release distributions
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      publish-to-testpypi:
+        description: Upload the verified distributions to TestPyPI
+        type: boolean
+        default: false
+
+permissions: {}
+
+env:
+  UV_VERSION: '0.13.15'
+
+jobs:
+  sdist:
+    name: Validate version and build sdist
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: '3.14'
+      - name: Validate release version
+        id: version
+        env:
+          PUBLISH_TO_TESTPYPI: ${{ inputs.publish-to-testpypi }}
+        run: |
+          uv run --no-project --python 3.14 python - <<'PY'
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+          from subprocess import check_output
+
+          version = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version']
+          is_tag_push = os.environ['GITHUB_EVENT_NAME'] == 'push'
+          if is_tag_push or os.environ.get('PUBLISH_TO_TESTPYPI') == 'true':
+              component = r'(?:0|[1-9][0-9]*)'
+              if not re.fullmatch(rf'{component}\.{component}\.{component}', version):
+                  raise SystemExit(f'Expected an X.Y.Z project version, got {version!r}')
+          else:
+              version = check_output(['uv', 'version', '--short'], text=True).strip()
+          if is_tag_push:
+              expected_ref = f'refs/tags/v{version}'
+              if os.environ['GITHUB_REF'] != expected_ref:
+                  raise SystemExit(f'Release tag must match {expected_ref}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              print(f'version={version}', file=output)
+          PY
+      - run: uv lock --check
+      - run: uv build --sdist --python 3.14 --out-dir dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sdist
+          path: dist/stl2obj-${{ steps.version.outputs.version }}.tar.gz
+          if-no-files-found: error
+
+  ci:
+    name: Test release commit
+    needs: sdist
+    if: github.event_name == 'push' || inputs.publish-to-testpypi
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  wheels:
+    name: Wheels (${{ matrix.target }})
+    needs: sdist
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            os: ubuntu-26.04
+            arch: x86_64
+          - target: linux-aarch64
+            os: ubuntu-26.04-arm
+            arch: aarch64
+          - target: windows-amd64
+            os: windows-2022
+            arch: AMD64
+          - target: macos-x86_64
+            os: macos-15-intel
+            arch: x86_64
+          - target: macos-arm64
+            os: macos-15
+            arch: arm64
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sdist
+          path: source
+      - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+        with:
+          package: source/stl2obj-${{ needs.sdist.outputs.version }}.tar.gz
+        env:
+          CIBW_BUILD: 'cp{310,311,312,313,314}-*'
+          CIBW_SKIP: '*-musllinux_*'
+          CIBW_ARCHS: ${{ matrix.arch }}
+          CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_28
+          CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_28
+          CIBW_REPAIR_WHEEL_COMMAND_LINUX: >-
+            auditwheel show {wheel} &&
+            auditwheel repair --only-plat -w {dest_dir} {wheel}
+          CIBW_ENVIRONMENT_MACOS: MACOSX_DEPLOYMENT_TARGET=11.0
+          CIBW_TEST_REQUIRES: 'pytest==9.2.0'
+          CIBW_TEST_SOURCES: tests/python tests/fixtures
+          CIBW_TEST_COMMAND: >-
+            python -I -c "from importlib.metadata import version; import stl2obj;
+            assert stl2obj.__version__ == version('stl2obj') == '${{ needs.sdist.outputs.version }}'" &&
+            python -I -m pytest --import-mode=importlib tests/python
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-wheels-${{ matrix.target }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  verify:
+    name: Verify the complete distribution set
+    needs: [sdist, wheels]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: '3.14'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Check distribution metadata with Twine
+        run: uv run --locked --python 3.14 --no-install-project twine check --strict dist/*
+      - name: Check sdist files and all 25 wheel tags
+        env:
+          RELEASE_VERSION: ${{ needs.sdist.outputs.version }}
+        run: |
+          uv run --locked --python 3.14 --no-install-project python - <<'PY'
+          import os
+          import tarfile
+          import tomllib
+          from email.parser import BytesParser
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          from packaging.specifiers import SpecifierSet
+          from packaging.tags import Tag
+          from packaging.utils import parse_wheel_filename
+          from packaging.version import Version
+
+          version = os.environ['RELEASE_VERSION']
+          root = f'stl2obj-{version}'
+          dist = Path('dist')
+          source = dist / f'{root}.tar.gz'
+          parser = BytesParser()
+
+          def check_metadata(metadata, filename):
+              if (metadata['Name'], metadata['Version']) != ('stl2obj', version):
+                  raise SystemExit(f'{filename}: wrong Name or Version')
+              if SpecifierSet(metadata['Requires-Python'] or '') != SpecifierSet('>=3.10'):
+                  raise SystemExit(f'{filename}: expected Requires-Python >=3.10')
+              if metadata.get_all('Requires-Dist'):
+                  raise SystemExit(f'{filename}: unexpected runtime dependencies')
+
+          with tarfile.open(source, 'r:gz') as archive:
+              files = {member.name for member in archive if member.isfile()}
+              required = {
+                  'LICENSE', 'README.md', 'PKG-INFO', 'pyproject.toml', 'setup.py',
+                  'CMakeLists.txt', 'stl2obj/__init__.py', 'stl2obj/_native.pyx',
+                  'stl2obj/src/sources.txt',
+              }
+              missing = {f'{root}/{path}' for path in required} - files
+              if missing:
+                  raise SystemExit(f'{source}: missing {sorted(missing)}')
+              src_list = archive.extractfile(f'{root}/stl2obj/src/sources.txt').read().decode('utf-8')
+              missing = {f'{root}/stl2obj/src/{name}' for name in src_list.splitlines() if name} - files
+              if missing:
+                  raise SystemExit(f'{source}: missing {sorted(missing)}')
+              if not any(path.startswith(f'{root}/tests/python/') and path.endswith('.py') for path in files):
+                  raise SystemExit(f'{source}: missing Python tests')
+              for extension in ('.stl', '.obj'):
+                  if not any(path.startswith(f'{root}/tests/fixtures/') and path.endswith(extension) for path in files):
+                      raise SystemExit(f'{source}: missing {extension} fixtures')
+              check_metadata(parser.parse(archive.extractfile(f'{root}/PKG-INFO')), source.name)
+              pyproject = tomllib.load(archive.extractfile(f'{root}/pyproject.toml'))
+              if str(Version(pyproject['project']['version'])) != version:
+                  raise SystemExit(f'{source}: wrong version in pyproject.toml')
+
+          platforms = ('manylinux_2_28_x86_64', 'manylinux_2_28_aarch64', 'win_amd64',
+                       'macosx_11_0_x86_64', 'macosx_11_0_arm64')
+          expected = {
+              Tag(python, python, platform)
+              for python in ('cp310', 'cp311', 'cp312', 'cp313', 'cp314')
+              for platform in platforms
+          }
+          found = set()
+          for wheel in sorted(dist.glob('*.whl')):
+              name, wheel_version, build, tags = parse_wheel_filename(wheel.name)
+              if name != 'stl2obj' or str(wheel_version) != version or build:
+                  raise SystemExit(f'{wheel}: unexpected name, version or build tag')
+              if len(tags) != 1 or not tags <= expected or tags & found:
+                  raise SystemExit(f'{wheel}: unexpected or duplicate tags {sorted(map(str, tags))}')
+              found.update(tags)
+              with ZipFile(wheel) as archive:
+                  prefix = f'stl2obj-{version}.dist-info/'
+                  check_metadata(parser.parsebytes(archive.read(f'{prefix}METADATA')), wheel.name)
+                  wheel_metadata = parser.parsebytes(archive.read(f'{prefix}WHEEL'))
+                  if (wheel_metadata['Root-Is-Purelib'] != 'false'
+                          or set(wheel_metadata.get_all('Tag', [])) != set(map(str, tags))):
+                      raise SystemExit(f'{wheel}: its WHEEL metadata must match its platform-specific filename')
+          if found != expected:
+              raise SystemExit(f'Missing wheels: {sorted(map(str, expected - found))}')
+          if len(list(dist.iterdir())) != len(expected) + 1:
+              raise SystemExit('Expected only the 25 verified wheels and the verified sdist')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [ci, verify]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-26.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/stl2obj/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-distributions
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: [ci, verify]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish-to-testpypi
+    runs-on: ubuntu-26.04
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/stl2obj/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-distributions
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
