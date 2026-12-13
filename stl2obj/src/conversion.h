@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <string>
 
@@ -27,5 +28,9 @@ ConversionResult convert_utf8(const std::string& source, const std::string& dest
 ConversionResult transcode_stl_utf8(const std::string& source, const std::string& destination,
                                     const std::string& input_mode,
                                     ProgressCallback progress, void* context);
+
+std::string convert_bytes(const char* data, std::size_t length, bool from_obj);
+
+std::string transcode_stl_bytes(const char* data, std::size_t length, const std::string& mode);
 
 } // namespace stl2obj

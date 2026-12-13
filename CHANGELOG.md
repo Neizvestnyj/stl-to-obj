@@ -6,9 +6,18 @@ Date each version by its latest included change. Version links show the correspo
 
 ## [Unreleased]
 
+### Added
+
+- Convert STL and OBJ meshes or switch STL encodings directly in memory with `convert_bytes()` and `transcode_stl_bytes()`.
+
 ### Changed
 
 - Use a small cube in ASCII STL, binary STL, and OBJ for the sample meshes.
+- Start GitHub Release notes with the version comparison link.
+
+### Fixed
+
+- Publish the GitHub Release after a successful PyPI upload when the release reuses an existing master CI result.
 
 ## [1.1.0] - 2026-12-13
 

@@ -75,8 +75,7 @@ jobs:
               if os.environ['GITHUB_REF'] != expected_ref:
                   raise SystemExit(f'Release tag must match {expected_ref}')
               notes = release_notes(version)
-              pypi = f'[stl2obj {version} on PyPI](https://pypi.org/project/stl2obj/{version}/)'
-              Path('github-release-notes.md').write_text(f'{notes}\n\n{pypi}\n', encoding='utf-8')
+              Path('github-release-notes.md').write_text(f'{notes}\n', encoding='utf-8')
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
               print(f'version={version}', file=output)
               print(f'production={str(production).lower()}', file=output)
@@ -302,6 +301,7 @@ jobs:
   publish-github-release:
     name: Publish GitHub Release
     needs: publish-pypi
+    if: ${{ !cancelled() && needs.publish-pypi.result == 'success' }}
     runs-on: ubuntu-26.04
     permissions:
       contents: write

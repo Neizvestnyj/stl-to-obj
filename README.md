@@ -27,6 +27,18 @@ stl_mode_converter("mesh.stl", "other.stl", mode="AUTO")
 
 The package converts polygonal geometry. STL stores triangles and facet normals, so OBJ texture coordinates, materials, vertex normals, and grouping information are omitted in the resulting STL. OBJ polygons must be simple and planar. Conversions preserve world coordinates and winding. The STL reader checks the full binary layout, including files with a `solid` header. Completed files replace their destination only after successful writing.
 
+### Convert in memory
+
+```python
+from stl2obj import convert_bytes, transcode_stl_bytes
+
+obj_bytes = convert_bytes(stl_bytes, "stl", "obj")
+binary_stl = convert_bytes(obj_bytes, "obj", "stl")
+ascii_stl = transcode_stl_bytes(binary_stl, mode="BIN")
+```
+
+The in-memory functions accept `bytes` or `memoryview` and return `bytes` without creating files. Format names are case-insensitive. STL input is detected automatically by `convert_bytes()`, and `transcode_stl_bytes()` accepts the same input modes as `stl_mode_converter()`.
+
 ## Command line
 
 ```sh
@@ -75,7 +87,7 @@ Collect changes under `Unreleased` in [`CHANGELOG.md`](https://github.com/Neizve
 To prepare a release, update `pyproject.toml` and `uv.lock`, and move the notes to the dated version section.
 Successful CI on `master` tags the tested commit for a new version and starts the release workflow.
 The release workflow verifies the source distribution and the installed wheels, uploads to PyPI through Trusted Publishing,
-and publishes the GitHub Release with the changelog notes and a PyPI link.
+and publishes the GitHub Release with the version comparison link and changelog notes.
 
 If the tag was created but the release workflow did not start, rerun **Prepare production release**. If the GitHub Release
 job fails after a successful PyPI upload, rerun that job. Manual runs still support build-only rehearsals and TestPyPI.

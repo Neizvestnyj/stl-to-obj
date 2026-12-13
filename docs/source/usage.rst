@@ -35,6 +35,30 @@ function. Its exceptions are propagated and leave any existing output intact.
 An exception from the completion callback propagates after the conversion
 has finished. Use the completion result to determine success.
 
+In-memory conversion
+--------------------
+
+.. code-block:: python
+
+   from stl2obj import convert_bytes, transcode_stl_bytes
+
+   obj_data = convert_bytes(stl_data, "stl", "obj")
+   binary_stl = convert_bytes(obj_data, "obj", "stl")
+   ascii_stl = transcode_stl_bytes(binary_stl, mode="BIN")
+
+``convert_bytes(data, src_format, dst_format)`` converts STL to OBJ or OBJ to
+binary STL. Use ``stl`` and ``obj`` as case-insensitive format names without
+dots. It detects the STL input encoding automatically.
+
+``transcode_stl_bytes(data, mode="AUTO")`` writes the opposite STL encoding.
+``ASCII`` and ``BIN`` select the input encoding and ``AUTO`` detects it.
+
+Both functions accept ``bytes`` or ``memoryview`` and return ``bytes`` without
+creating files. A memoryview is copied in its logical order before conversion.
+Both methods are also available on ``Stl2Obj``. Unsupported format pairs,
+invalid modes, and malformed meshes raise ``ValueError``. Incorrect argument
+types raise ``TypeError``.
+
 Geometry and file handling
 --------------------------
 
