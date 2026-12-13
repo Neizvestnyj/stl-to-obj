@@ -9,3 +9,4 @@ __pycache__/
 /.buildozer/
 /examples/kivy_example/.buildozer/
 /examples/kivy_example/bin/
+.idea
