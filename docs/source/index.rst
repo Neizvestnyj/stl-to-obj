@@ -1,17 +1,12 @@
-Welcome to stl2obj's documentation!
-===================================
+stl2obj documentation
+=====================
+
+Convert between STL and OBJ meshes, or switch an STL file between ASCII and
+binary encodings.
 
 .. toctree::
-   :hidden:
+   :maxdepth: 2
 
-   Welcome <self>
-
-Best and fastest python 3D files converter based on c++ functions
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. toctree::
-   :maxdepth: 1
-
-   usage.rst
-   examples.rst
-   installation.rst
+   installation
+   usage
+   examples

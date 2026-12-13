@@ -1,10 +1,16 @@
+from argparse import ArgumentParser
+from pathlib import Path
+
 from stl2obj import Stl2Obj
-import os
-import pathlib
 
-current_folder = os.path.join(pathlib.Path(__file__).parents[2].resolve(), 'files')
 
-src = os.path.join(current_folder, 'cube.stl')
-dst = os.path.join(current_folder, 'cube.obj')
-a = Stl2Obj()
-a.convert(src, dst)
+def main():
+    parser = ArgumentParser(description="Convert a mesh between STL and OBJ.")
+    parser.add_argument("source", type=Path)
+    parser.add_argument("destination", type=Path)
+    args = parser.parse_args()
+    Stl2Obj().convert(args.source, args.destination, debug=False)
+
+
+if __name__ == "__main__":
+    main()

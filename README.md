@@ -1,92 +1,63 @@
-# stl-to-obj
+# stl2obj
 
-## What is it?
-It is powerful python tool to convert **.stl** file to **.obj** and **.obj** file to **.stl**
-using c++ in backend and built with cython for all platforms
+Convert STL to OBJ and OBJ to binary STL using a C++20 extension. The Python package also switches between ASCII and binary STL. Desktop release wheels target standard CPython 3.10–3.14 on Linux x86-64 and ARM64, Windows x64, and macOS Intel and Apple Silicon.
 
-[![PyPI version](https://img.shields.io/pypi/v/stl2obj.svg)](https://pypi.org/project/stl2obj)
-[![Documentation Status](https://readthedocs.org/projects/stl-to-obj/badge/?version=latest)](https://stl-to-obj.readthedocs.io/en/latest/?badge=latest)
-[![Supported Python versions](https://img.shields.io/pypi/pyversions/stl2obj.svg)](https://badge.fury.io/py/stl2obj)
-[![Downloads](https://pepy.tech/badge/stl2obj)](https://pepy.tech/project/stl2obj)
-[![Repository size](https://img.shields.io/github/repo-size/Neizvestnyj/stl-to-obj.svg)](https://github.com/Neizvestnyj/stl-to-obj)
+## Install
 
-## Build pure c++
-1. Install [CMake](https://cmake.org/install/)
-2. Then run
-    1. **Winows:** `build.cmd` and in `build\Debug` folder you will find **exe** file
-    2. **Linux/macOS:** `sh build.sh` and you will find runnable `stl2obj` in `build` folder
-3. In terminal type 
-```bash
-# Windows
-stl2obj.exe <src> <dst>
-# Linux/MacOS
-./stl2obj <src> <dst>
-```
-4. Enjoy fast conversion!
-
-## Installation
-From [pypi](https://pypi.org/project/stl2obj/)
-```bash
-pip install stl2obj
+```sh
+python -m pip install stl2obj
 ```
 
-From [GitHub](https://github.com) directly
-```bash
-pip install https://github.com/Neizvestnyj/stl-to-obj/archive/master.zip
-```
-**OR**
+Building from source requires a C++20 compiler and Python development headers for your interpreter.
 
-if needed `python setup.py clean --all`
-```bash
-git clone https://github.com/Neizvestnyj/stl-to-obj.git
-cd stl-to-obj-master
-python setup.py install
-```
+## Convert a mesh
 
-## Usage
-```py
+```python
+from pathlib import Path
 from stl2obj import Stl2Obj
 
-src = 'path-to-src-file'  # may be stl or obj
-dst = 'path-to-dst-file'  # may be stl or obj
-callback = lambda code: print(code)
-
-Stl2Obj().convert(src, dst, callback)
+converter = Stl2Obj()
+converter.convert(Path("mesh.stl"), Path("mesh.obj"), debug=False)
+converter.convert("mesh.obj", "roundtrip.stl", debug=False)
+converter.stl_mode_converter("mesh.stl", "other.stl", mode="AUTO")
 ```
 
-## Usage with [python-for-android](https://github.com/kivy/python-for-android)
-### Installation
-```bash
-pip install buildozer
+`ASCII` and `BIN` specify the **input** type for `stl_mode_converter`. `AUTO` detects the input. The output uses the opposite STL encoding. `progress_callback` receives increments of `1`. When supplied, `callback(code)` receives `0` for success, `1` for STL failures or `-1` for OBJ → STL failures. Without a completion callback, conversion failures raise an exception. See the [API documentation](docs/source/usage.rst) for argument errors and callback exceptions.
+
+The package converts polygonal geometry. STL stores triangles and facet normals, so OBJ texture coordinates, materials, vertex normals, and grouping information are omitted in the resulting STL. OBJ polygons must be simple and planar. Conversions preserve world coordinates and winding. The STL reader checks the full binary layout, including files with a `solid` header. Completed files replace their destination only after successful writing.
+
+## Develop and test
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), CMake 3.20 or newer, and a C++20 compiler. On Windows, use the x64 Visual Studio developer shell. Use `--config Release` also with the Visual Studio CMake generator.
+
+```sh
+uv sync --locked
+uv run --locked pytest
+cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native --config Release
+ctest --test-dir build/native -C Release --output-on-failure
+uv build
+uv run --locked --no-default-groups --group docs sphinx-build --fail-on-warning --builder html docs/source build/docs
 ```
 
-### buildozer.spec
-```
-requirements = kivy, stl2obj
-p4a.local_recipes = <path-to-stl2obj-recipe-folder>
-```
+The native executable takes two paths, for example `stl2obj mesh.stl mesh.obj`. It reports argument and conversion errors through its exit status and stderr. The [example script](examples/base_example/main.py) also accepts two paths. [Test geometries and credits](tests/fixtures/external/README.md)
 
-**in console**
-```bash
-buildozer android debug deploy run logcat
-```
+## Android
 
-or just copy *recipes* to *examples/kivy_example* folder and run `buildozer android debug deploy run logcat`
+The [local python-for-android recipe](recipes/android/stl2obj) is paired with an [ARM64 Kivy example](examples/kivy_example). Use [Buildozer's Android prerequisites](https://buildozer.readthedocs.io/en/latest/installation.html) on Linux. For a build from your current checkout, run these commands from the repository root.
 
-## Usage with [kivy-ios](https://github.com/kivy/kivy-ios)
-### Installation
-
-```bash
-pip install git+https://github.com/kivy/kivy-ios.git
+```sh
+repo_root="$PWD"
+cd examples/kivy_example
+android_build_dir="$(mktemp -d)"
+P4A_stl2obj_DIR="$repo_root" BUILDOZER_BUILD_DIR="$android_build_dir" \
+  uvx --python 3.12 buildozer android debug
 ```
 
-**in console**
-```bash
-toolchain build python3 kivy
-toolchain build stl2obj --add-custom-recipe=recipes/ios/stl2obj
-toolchain create Stl-to-obj examples/kivy_example
-```
+Use a fresh build directory after editing the native sources. From a published tag, the demo can build with its default recipe URL. It creates `sample.stl` and `sample.obj` in its app data directory so you can test both directions without copying external files. The [iOS recipe](recipes/ios/stl2obj) is experimental.
 
-## Authors
+## Release and credits
 
-[Neizvestnyj](https://github.com/Neizvestnyj), [psychowasp](https://github.com/psychowasp), [Amir Baserinia](https://github.com/baserinia), [psaghelyi](https://github.com/psaghelyi)
+The release workflow verifies the source distribution and the installed wheels. After one-time Trusted Publishing setup, pushing a tag matching the package version, such as `v1.0.0`, publishes to PyPI. The manual workflow supports a build-only rehearsal and a separate TestPyPI environment.
+
+Project by [Neizvestnyj](https://github.com/Neizvestnyj), with historical contributions from [psychowasp](https://github.com/psychowasp), [Amir Baserinia](https://github.com/baserinia) and [psaghelyi](https://github.com/psaghelyi). The original native implementation drew on [baserinia/stl2obj](https://github.com/baserinia/stl2obj) and [psaghelyi/obj2stl](https://github.com/psaghelyi/obj2stl). The current codecs replace those historical implementations. See [LICENSE](LICENSE).

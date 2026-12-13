@@ -11,3 +11,7 @@ The following larger originals can be downloaded for an optional integration run
 
 - [Asteroid 101955 Bennu, NASA 3D Resources](https://raw.githubusercontent.com/nasa/NASA-3D-Resources/3fe091d9a3bc68b274266723d81477fc2e70023b/3D%20Printing/Asteroid%20101955%20Bennu/Asteroid%20101955%20Bennu.stl) is a 2,457,684-byte binary STL with 49,152 triangles. SHA-256 `b73419a201cc41cf855197c4b1ffd263b961fa2535b0bf138705c6ec22acc187`. [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)
 - [George Washington by Jean-Antoine Houdon, NPG.78.1](https://3d.si.edu/object/3d/ff28cb3a-ad00-43b3-a928-fa61ab0a288f) is a CC0 scan from the Smithsonian National Portrait Gallery. Extract `NPG_78_1-GeorgeWashington-150k.obj` from the OBJ ZIP. The OBJ has 150,000 triangles and SHA-256 `0738810834680a80f2ec9f243094b075f36f5caddad2a75672fe784c7efdd1a9`. [OBJ ZIP](https://3d-api.si.edu/content/document/3d_package:ff28cb3a-ad00-43b3-a928-fa61ab0a288f/resources/NPG_78_1-GeorgeWashington-150k-4096-obj_std.zip)
+
+Save these files as `bennu.stl` and `washington.obj` in the same directory.
+Set `STL2OBJ_MESH_CORPUS` to that directory, then run
+`uv run --locked pytest tests/python/test_mesh_fixtures.py`.
