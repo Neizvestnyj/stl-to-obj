@@ -71,10 +71,13 @@ If Buildozer's SDK download fails, use the [current Android command-line tools](
 
 ## Release and credits
 
-The release workflow verifies the source distribution and the installed wheels. Add a dated section for the version to
-[`CHANGELOG.md`](https://github.com/Neizvestnyj/stl-to-obj/blob/master/CHANGELOG.md) before pushing its matching tag,
-such as `v1.0.0`. After one-time Trusted Publishing setup, the workflow uploads to PyPI and publishes a GitHub Release
-with the changelog notes and a PyPI link. If the GitHub Release job fails, rerun that job to reuse the successful PyPI
-upload. The manual workflow supports a build-only rehearsal and a separate TestPyPI environment.
+Collect changes under `Unreleased` in [`CHANGELOG.md`](https://github.com/Neizvestnyj/stl-to-obj/blob/master/CHANGELOG.md).
+To prepare a release, update `pyproject.toml` and `uv.lock`, and move the notes to the dated version section.
+Successful CI on `master` tags the tested commit for a new version and starts the release workflow.
+The release workflow verifies the source distribution and the installed wheels, uploads to PyPI through Trusted Publishing,
+and publishes the GitHub Release with the changelog notes and a PyPI link.
+
+If the tag was created but the release workflow did not start, rerun **Prepare production release**. If the GitHub Release
+job fails after a successful PyPI upload, rerun that job. Manual runs still support build-only rehearsals and TestPyPI.
 
 Project by [Neizvestnyj](https://github.com/Neizvestnyj), with historical contributions from [psychowasp](https://github.com/psychowasp), [Amir Baserinia](https://github.com/baserinia) and [psaghelyi](https://github.com/psaghelyi). The original native implementation drew on [baserinia/stl2obj](https://github.com/baserinia/stl2obj) and [psaghelyi/obj2stl](https://github.com/psaghelyi/obj2stl). The current codecs replace those historical implementations. See [LICENSE](https://github.com/Neizvestnyj/stl-to-obj/blob/master/LICENSE).

@@ -1,16 +1,29 @@
 name: Release distributions
+run-name: >-
+  ${{ (github.event_name == 'push' || inputs.publish-to-pypi) &&
+      format('Publish {0}', github.ref_name) || '' }}
 
 on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
+      publish-to-pypi:
+        description: Publish the selected release tag after verifying its master CI run
+        type: boolean
+        default: false
       publish-to-testpypi:
         description: Upload the verified distributions to TestPyPI
         type: boolean
         default: false
 
 permissions: {}
+
+concurrency:
+  group: >-
+    ${{ (github.event_name == 'push' || inputs.publish-to-pypi) &&
+        format('publish-{0}', github.ref) || format('build-{0}', github.run_id) }}
+  cancel-in-progress: false
 
 env:
   UV_VERSION: '0.13.15'
@@ -20,9 +33,11 @@ jobs:
     name: Validate version and build sdist
     runs-on: ubuntu-26.04
     permissions:
+      actions: read
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      production: ${{ steps.version.outputs.production }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,57 +49,53 @@ jobs:
       - name: Validate release version
         id: version
         env:
+          PUBLISH_TO_PYPI: ${{ inputs.publish-to-pypi }}
           PUBLISH_TO_TESTPYPI: ${{ inputs.publish-to-testpypi }}
+          PYTHONPATH: .github/scripts
         run: |
           uv run --no-project --python 3.14 python - <<'PY'
           import os
-          import re
-          import tomllib
           from pathlib import Path
           from subprocess import check_output
 
-          version = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version']
-          is_tag_push = os.environ['GITHUB_EVENT_NAME'] == 'push'
-          if is_tag_push or os.environ.get('PUBLISH_TO_TESTPYPI') == 'true':
-              component = r'(?:0|[1-9][0-9]*)'
-              if not re.fullmatch(rf'{component}\.{component}\.{component}', version):
+          from release_metadata import project_version, release_notes, version_key
+
+          production = os.environ['GITHUB_EVENT_NAME'] == 'push' or os.environ['PUBLISH_TO_PYPI'] == 'true'
+          test_pypi = os.environ['PUBLISH_TO_TESTPYPI'] == 'true'
+          if production and test_pypi:
+              raise SystemExit('Choose either PyPI or TestPyPI')
+          if production or test_pypi:
+              version = project_version()
+              if version_key(version) is None:
                   raise SystemExit(f'Expected an X.Y.Z project version, got {version!r}')
           else:
               version = check_output(['uv', 'version', '--short'], text=True).strip()
-          if is_tag_push:
+          if production:
               expected_ref = f'refs/tags/v{version}'
               if os.environ['GITHUB_REF'] != expected_ref:
                   raise SystemExit(f'Release tag must match {expected_ref}')
+              notes = release_notes(version)
+              pypi = f'[stl2obj {version} on PyPI](https://pypi.org/project/stl2obj/{version}/)'
+              Path('github-release-notes.md').write_text(f'{notes}\n\n{pypi}\n', encoding='utf-8')
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
               print(f'version={version}', file=output)
+              print(f'production={str(production).lower()}', file=output)
           PY
-      - name: Prepare GitHub release notes
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+      - name: Verify the successful master CI run for this tag
+        if: inputs.publish-to-pypi
         env:
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          uv run --no-project --python 3.14 python - <<'PY'
-          import os
-          import re
-          from pathlib import Path
-
-          version = os.environ['RELEASE_VERSION']
-          changelog = Path('CHANGELOG.md').read_text(encoding='utf-8')
-          heading = rf'^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}$'
-          matches = list(re.finditer(heading, changelog, re.MULTILINE))
-          if len(matches) != 1:
-              raise SystemExit(f'Expected one CHANGELOG.md section "## [{version}] - YYYY-MM-DD"')
-
-          rest = changelog[matches[0].end():]
-          notes = re.split(r'^## |^\[[^\]\n]+\]: ', rest, maxsplit=1, flags=re.MULTILINE)[0].strip()
-          if not notes:
-              raise SystemExit(f'CHANGELOG.md section {version} is empty')
-
-          pypi = f'[stl2obj {version} on PyPI](https://pypi.org/project/stl2obj/{version}/)'
-          Path('github-release-notes.md').write_text(f'{notes}\n\n{pypi}\n', encoding='utf-8')
-          PY
+          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f branch=master -f event=push -f status=success)
+          if ! jq -e --arg sha "$GITHUB_SHA" 'any(.workflow_runs[];
+            .head_sha == $sha and .head_branch == "master" and .event == "push" and .conclusion == "success"
+          )' <<< "$runs" >/dev/null; then
+            echo '::error::Expected a successful master CI run for the release commit.'
+            exit 1
+          fi
       - name: Save GitHub release notes
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+        if: steps.version.outputs.production == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-release-notes
@@ -270,8 +281,11 @@ jobs:
 
   publish-pypi:
     name: Publish to PyPI
-    needs: [ci, verify]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [sdist, ci, verify]
+    if: >-
+      ${{ !cancelled() && needs.sdist.outputs.production == 'true' &&
+          needs.verify.result == 'success' &&
+          (needs.ci.result == 'success' || (inputs.publish-to-pypi && needs.ci.result == 'skipped')) }}
     runs-on: ubuntu-26.04
     environment:
       name: pypi
@@ -288,7 +302,6 @@ jobs:
   publish-github-release:
     name: Publish GitHub Release
     needs: publish-pypi
-    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-26.04
     permissions:
       contents: write

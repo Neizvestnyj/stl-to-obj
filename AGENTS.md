@@ -25,13 +25,14 @@
 
 ## Releases
 
-- Choose the next SemVer version for every pull request. Use PATCH for
+- Add user-visible changes to `Unreleased` in `CHANGELOG.md` as they land.
+- In a release pull request, choose the next SemVer version. Use PATCH for
   compatible fixes and release workflow changes, MINOR for backward-compatible
   features, and MAJOR for breaking changes.
-- Before completing a pull request, bump the version in `pyproject.toml` and
-  `uv.lock` and add a matching release entry to `CHANGELOG.md` in the same
-  pull request. Date the entry by its latest included change.
+- Update the version in `pyproject.toml` and `uv.lock` in the release pull request.
+  Move the prepared changelog notes into the matching version section, date it
+  by its latest included change, and update the comparison links.
 - Keep changelog notes in English. Use dated `## [X.Y.Z] - YYYY-MM-DD`
   headings, group changes by outcome, and add version comparison links.
-- Release from a `vX.Y.Z` tag that matches the package version. Publish the
+- Successful CI on `master` tags a new package version as `vX.Y.Z`. Publish the
   GitHub Release after the production PyPI upload succeeds.
