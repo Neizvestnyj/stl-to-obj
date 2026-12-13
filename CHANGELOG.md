@@ -6,6 +6,10 @@ Date each version by its latest included change. Version links show the correspo
 
 ## [Unreleased]
 
+### Changed
+
+- Use a small cube in ASCII STL, binary STL, and OBJ for the sample meshes.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added
