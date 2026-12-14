@@ -52,6 +52,39 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
 
+  fuzz:
+    name: STL and OBJ parser fuzzing
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Clang 21 compiler-rt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libclang-rt-21-dev
+      - name: Configure fuzz targets
+        run: >-
+          cmake -S . -B build/fuzz -DCMAKE_CXX_COMPILER=clang++-21
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF
+          -DSTL2OBJ_BUILD_FUZZERS=ON
+      - run: cmake --build build/fuzz --parallel --target stl2obj_fuzz_stl stl2obj_fuzz_obj
+      - name: Fuzz the STL and OBJ codecs
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        shell: bash
+        run: |
+          corpus=$(mktemp -d "$RUNNER_TEMP/stl2obj-fuzz.XXXXXX")
+          mkdir "$corpus/stl" "$corpus/obj"
+          cp tests/fixtures/triangle-ascii.stl tests/fixtures/triangle-binary.stl "$corpus/stl/"
+          cp tests/fixtures/triangle.obj "$corpus/obj/"
+          build/fuzz/tests/fuzz/stl2obj_fuzz_stl -max_total_time=30 -max_len=16384 -timeout=10 \
+            -artifact_prefix="$corpus/" "$corpus/stl"
+          build/fuzz/tests/fuzz/stl2obj_fuzz_obj -max_total_time=30 -max_len=16384 -timeout=10 \
+            -artifact_prefix="$corpus/" "$corpus/obj"
+
   python:
     name: CPython ${{ matrix.python }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -86,7 +119,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [native, sanitizers, python, docs]
+    needs: [native, sanitizers, fuzz, python, docs]
     if: ${{ always() }}
     runs-on: ubuntu-26.04
     permissions: {}

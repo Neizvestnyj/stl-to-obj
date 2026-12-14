@@ -6,14 +6,18 @@ Date each version by its latest included change. Version links show the correspo
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-14
+
 ### Added
 
 - Convert STL and OBJ meshes or switch STL encodings directly in memory with `convert_bytes()` and `transcode_stl_bytes()`.
+- Run coverage-guided fuzzing for the native STL and OBJ parsers with AddressSanitizer and UndefinedBehaviorSanitizer in CI.
 
 ### Changed
 
 - Use a small cube in ASCII STL, binary STL, and OBJ for the sample meshes.
 - Start GitHub Release notes with the version comparison link.
+- Release stl2obj under the MIT License and include the Kivy example's license notice.
 
 ### Fixed
 
@@ -111,7 +115,8 @@ Date each version by its latest included change. Version links show the correspo
 - Publish the first PyPI release with STL-to-OBJ conversion through a Cython extension backed by C++.
 - Provide Python callbacks for conversion progress and completion.
 
-[Unreleased]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.1.0...master
+[Unreleased]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.2.0...master
+[1.2.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/0.3...v1.0.0
 [0.3]: https://github.com/Neizvestnyj/stl-to-obj/compare/0.2.2...0.3

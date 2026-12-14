@@ -11,6 +11,10 @@
   of at most 72 characters, for example `ci: publish GitHub releases after PyPI`.
 - Write all pull request titles and descriptions in English. Keep test results
   and skipped-test counts out of pull request descriptions.
+- Switch branches in a checkout used by another subagent only with explicit
+  approval from the user or the subagent orchestrator.
+- Leave changes staged by the user in the index unless the user explicitly
+  asks to unstage them.
 - Preserve work already present in the checkout and index. Push branches,
   change tags, and publish releases only when the user explicitly asks.
 

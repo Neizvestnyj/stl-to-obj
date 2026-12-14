@@ -65,6 +65,24 @@ uv run --locked --no-default-groups --group docs sphinx-build --fail-on-warning 
 
 The standalone native executable takes two paths, for example `stl2obj mesh.stl mesh.obj`. It reports argument and conversion errors through its exit status and stderr. The [example script](https://github.com/Neizvestnyj/stl-to-obj/blob/master/examples/base_example/main.py) also accepts two paths. [Test geometries and credits](https://github.com/Neizvestnyj/stl-to-obj/blob/master/tests/fixtures/external/README.md)
 
+### Fuzz the parsers
+
+On Linux, use Clang with the compiler-rt runtimes to run the STL and OBJ fuzz targets.
+
+```sh
+cmake -S . -B build/fuzz -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF -DSTL2OBJ_BUILD_FUZZERS=ON
+cmake --build build/fuzz --parallel --target stl2obj_fuzz_stl stl2obj_fuzz_obj
+corpus=$(mktemp -d)
+mkdir "$corpus/stl" "$corpus/obj"
+cp tests/fixtures/triangle-ascii.stl tests/fixtures/triangle-binary.stl "$corpus/stl/"
+cp tests/fixtures/triangle.obj "$corpus/obj/"
+build/fuzz/tests/fuzz/stl2obj_fuzz_stl -max_total_time=30 -max_len=16384 -timeout=10 \
+  -artifact_prefix="$corpus/" "$corpus/stl"
+build/fuzz/tests/fuzz/stl2obj_fuzz_obj -max_total_time=30 -max_len=16384 -timeout=10 \
+  -artifact_prefix="$corpus/" "$corpus/obj"
+```
+
 ## Android
 
 The [local python-for-android recipe](https://github.com/Neizvestnyj/stl-to-obj/tree/master/recipes/android/stl2obj) is paired with an [ARM64 Kivy example](https://github.com/Neizvestnyj/stl-to-obj/tree/master/examples/kivy_example). Use [Buildozer's Android prerequisites](https://buildozer.readthedocs.io/en/latest/installation.html) on Linux. For a build from your current checkout, run these commands from the repository root.
@@ -92,4 +110,7 @@ and publishes the GitHub Release with the version comparison link and changelog 
 If the tag was created but the release workflow did not start, rerun **Prepare production release**. If the GitHub Release
 job fails after a successful PyPI upload, rerun that job. Manual runs still support build-only rehearsals and TestPyPI.
 
-Project by [Neizvestnyj](https://github.com/Neizvestnyj), with historical contributions from [psychowasp](https://github.com/psychowasp), [Amir Baserinia](https://github.com/baserinia) and [psaghelyi](https://github.com/psaghelyi). The original native implementation drew on [baserinia/stl2obj](https://github.com/baserinia/stl2obj) and [psaghelyi/obj2stl](https://github.com/psaghelyi/obj2stl). The current codecs replace those historical implementations. See [LICENSE](https://github.com/Neizvestnyj/stl-to-obj/blob/master/LICENSE).
+Project by [Neizvestnyj](https://github.com/Neizvestnyj), with historical contributions from [psychowasp](https://github.com/psychowasp), [Amir Baserinia](https://github.com/baserinia) and [psaghelyi](https://github.com/psaghelyi). The original native implementation drew on [baserinia/stl2obj](https://github.com/baserinia/stl2obj) and [psaghelyi/obj2stl](https://github.com/psaghelyi/obj2stl). The current codecs replace those historical implementations.
+
+stl2obj is available under the [MIT License](https://github.com/Neizvestnyj/stl-to-obj/blob/master/LICENSE).
+The Android example includes [Kivy code under MIT](https://github.com/Neizvestnyj/stl-to-obj/blob/master/examples/kivy_example/KIVY-LICENSE.txt).
