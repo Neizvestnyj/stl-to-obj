@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stl2obj"
-version = "1.1.0"
+version = "1.2.0"
 description = "Convert between STL and OBJ meshes with a C++20 extension"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "GPL-3.0-or-later"
+license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Neizvestnyj" }]
 keywords = ["stl", "obj", "mesh", "cython", "3d", "3d-printing", "cad", "geometry", "converter"]

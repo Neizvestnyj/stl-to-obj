@@ -6,6 +6,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(STL2OBJ_BUILD_FUZZERS "Build the Clang libFuzzer parser harnesses" OFF)
+if(STL2OBJ_BUILD_FUZZERS AND (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC))
+    message(FATAL_ERROR "STL2OBJ_BUILD_FUZZERS requires clang++ with the libFuzzer runtime")
+endif()
+
 include(CheckCXXSourceCompiles)
 check_cxx_source_compiles([=[
     #include <bit>
@@ -48,4 +53,8 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(tests/cpp)
+endif()
+
+if(STL2OBJ_BUILD_FUZZERS)
+    add_subdirectory(tests/fuzz)
 endif()
