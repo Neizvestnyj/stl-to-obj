@@ -1,10 +1,9 @@
 # Security policy
 
-Security fixes target the 1.0 release series.
+Security fixes target the current stable release in the 1.x series.
 
-To arrange a private channel for a security report, [open an issue](https://github.com/Neizvestnyj/stl-to-obj/issues/new)
-and tag [@Neizvestnyj](https://github.com/Neizvestnyj). Keep vulnerability details in the private report.
+## Report a vulnerability
 
-If the [GitHub private reporting form](https://github.com/Neizvestnyj/stl-to-obj/security/advisories/new)
-is available, use it to report the issue directly. Include the package version,
-platform, expected behavior, and observed behavior in the private report.
+Use the [GitHub private reporting form](https://github.com/Neizvestnyj/stl-to-obj/security/advisories/new) when available. Include the package version, platform, expected behavior and observed behavior.
+
+If private reporting is unavailable, [open an issue](https://github.com/Neizvestnyj/stl-to-obj/issues/new) and tag [@Neizvestnyj](https://github.com/Neizvestnyj) to arrange a private channel. Keep vulnerability details out of the public issue.
