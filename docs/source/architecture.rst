@@ -1,0 +1,38 @@
+How the converter works
+=======================
+
+Both command-line programs use the same C++20 readers and writers.
+The command installed by pip calls the Python API. The standalone
+executable calls the C++ core directly.
+
+Where to find the code
+----------------------
+
+``stl2obj/_native.pyx``
+   Converts Python paths and buffers, releases the GIL during conversion
+   and reacquires it for Python callbacks.
+
+``stl2obj/src/conversion.cpp``
+   Chooses the reader and writer. Files and byte buffers go through
+   the same conversion code.
+
+``stl2obj/src/stl.cpp``
+   Checks the binary file size against the facet count. This also handles
+   binary files whose header starts with ``solid``.
+
+``stl2obj/src/obj.cpp``
+   Splits OBJ polygons into triangles on input and merges nearby vertices
+   on output. See the :doc:`L-shaped face example <examples>`.
+
+``stl2obj/src/output.cpp``
+   Writes to a temporary file next to the destination and renames it
+   after the stream closes successfully.
+
+Adding a C++ source file
+------------------------
+
+Both ``setup.py`` and CMake read ``stl2obj/src/sources.txt``. Add the
+new source there. If a parser uses it, check ``tests/fuzz/CMakeLists.txt``
+too. The fuzz targets compile each codec directly with sanitizer coverage.
+
+See the `build and test instructions <https://github.com/Neizvestnyj/stl-to-obj/blob/master/CONTRIBUTING.md>`_.

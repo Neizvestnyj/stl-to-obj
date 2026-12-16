@@ -1,91 +1,104 @@
 Python API
 ==========
 
+Files
+-----
+
 .. code-block:: python
 
    from stl2obj import convert, stl_mode_converter
 
-   convert("input.stl", "output.obj")
-   convert("model.obj", "model.stl")
-   stl_mode_converter("input.stl", "other.stl", mode="AUTO")
+   convert("model.stl", "model.obj")
+   convert("model.obj", "roundtrip.stl")
+   stl_mode_converter("model.stl", "other.stl")
 
-``convert(src, dst, debug=False, callback=None, progress_callback=None)``
-selects STL → OBJ or OBJ → binary STL from the path extensions. Paths accept
-strings and path-like objects that return strings. Extension matching is
-case-insensitive. Pass ``debug=True`` to print native status output.
+.. py:function:: convert(src, dst, debug=False, callback=None, progress_callback=None)
 
-``stl_mode_converter(src, dst, mode="AUTO", callback=None, progress_callback=None)``
-writes the opposite STL encoding. ``ASCII`` and ``BIN`` explicitly select the
-input encoding and ``AUTO`` detects it. Supply separate input and output files.
+   Convert STL to OBJ or OBJ to binary STL. File extensions are
+   case-insensitive. Set ``debug=True`` to print a confirmation on success.
 
-The original ``Stl2Obj`` class exposes both methods with the same arguments and
-callback behavior. Its ``convert()`` method defaults to ``debug=True``.
+.. py:function:: stl_mode_converter(src, dst, mode="AUTO", callback=None, progress_callback=None)
+
+   Switch between ASCII and binary STL. ``mode`` describes the **input**.
+   For example, ``mode="ASCII"`` reads ASCII STL and writes binary STL.
+   Use ``"BIN"`` for binary input or leave ``"AUTO"`` to detect it.
+
+Use separate input and output files. Each path can be a string or a
+path-like object that returns a string, such as ``pathlib.Path``.
+Both functions return ``None`` on success.
+
+In memory
+---------
+
+.. py:function:: convert_bytes(data, src_format, dst_format)
+
+   Convert between ``"stl"`` and ``"obj"``. Format names ignore case and
+   omit the leading dot. The reader detects the STL encoding.
+
+.. py:function:: transcode_stl_bytes(data, mode="AUTO")
+
+   Switch STL encodings using the same input modes as :py:func:`stl_mode_converter`.
+
+Both functions take ``bytes`` or a ``memoryview`` and return ``bytes``.
+A memoryview is copied in logical order, including for strided slices.
+An invalid mesh, format pair or mode raises ``ValueError``. A wrong
+argument type raises ``TypeError``.
+
+.. code-block:: python
+
+   from pathlib import Path
+   from stl2obj import convert_bytes, transcode_stl_bytes
+
+   obj = Path("model.obj").read_bytes()
+   binary = convert_bytes(obj, "obj", "stl")
+   text = transcode_stl_bytes(binary, mode="BIN")
+
+All four functions are also methods on ``Stl2Obj``. The method
+``Stl2Obj().convert()`` defaults to ``debug=True``. The module-level
+function is quiet by default.
+
+.. _callbacks-and-errors:
 
 Callbacks and errors
 --------------------
 
-Both functions return ``None`` on success. A completion callback receives ``0``
-once the output is committed. A conversion failure reports ``1`` for STL
-and ``-1`` for OBJ → STL when a completion callback is supplied. Without a
-completion callback, a conversion failure raises an exception. Invalid path
-arguments are validated before conversion.
+By default, file conversions raise ``ValueError`` for malformed input and
+``OSError`` for file errors. If you pass ``callback``, the converter
+reports the outcome once by calling ``callback(code)`` instead.
 
-The progress callback receives unit increments on the thread that called the
-function. Its exceptions are propagated and leave any existing output intact.
-An exception from the completion callback propagates after the conversion
-has finished. Use the completion result to determine success.
+========  ==================================
+Code      Meaning
+========  ==================================
+``0``     The output file is in place.
+``1``     STL to OBJ or STL to STL failed.
+``-1``    OBJ to STL failed.
+========  ==================================
 
-In-memory conversion
---------------------
+Argument checks run before either callback. A missing source raises
+``FileNotFoundError`` and a missing destination directory raises ``OSError``,
+even with a completion callback. Invalid path arguments can raise
+``TypeError`` or ``ValueError``.
 
-.. code-block:: python
+``progress_callback(1)`` runs on the calling thread. A successful conversion
+calls it 100 times. The last increment comes **before** the destination
+is replaced. Wait for the function to return or for ``callback(0)``
+before opening the result.
 
-   from stl2obj import convert_bytes, transcode_stl_bytes
+If the progress callback raises, conversion stops, the existing file stays
+intact and the completion callback is skipped. If the completion callback
+raises after success, the new file is already in place. Both exceptions
+propagate to the caller.
 
-   obj_data = convert_bytes(stl_data, "stl", "obj")
-   binary_stl = convert_bytes(obj_data, "obj", "stl")
-   ascii_stl = transcode_stl_bytes(binary_stl, mode="BIN")
-
-``convert_bytes(data, src_format, dst_format)`` converts STL to OBJ or OBJ to
-binary STL. Use ``stl`` and ``obj`` as case-insensitive format names without
-dots. It detects the STL input encoding automatically.
-
-``transcode_stl_bytes(data, mode="AUTO")`` writes the opposite STL encoding.
-``ASCII`` and ``BIN`` select the input encoding and ``AUTO`` detects it.
-
-Both functions accept ``bytes`` or ``memoryview`` and return ``bytes`` without
-creating files. A memoryview is copied in its logical order before conversion.
-Both methods are also available on ``Stl2Obj``. Unsupported format pairs,
-invalid modes, and malformed meshes raise ``ValueError``. Incorrect argument
-types raise ``TypeError``.
-
-Geometry and file handling
---------------------------
-
-Coordinates stay in the input coordinate system. STL facet normals are stored
-for STL-to-STL conversion. For OBJ-to-STL, each facet normal is computed from
-the winding of its triangle. OBJ materials, vertex normals, textures, and
-group metadata are omitted from STL. OBJ polygons are triangulated when they
-are simple and planar. Malformed or degenerate OBJ faces cause a conversion
-error. Source and destination cannot be the same file.
+.. _python-cli:
 
 Command line
 ------------
 
-The Python package installs the ``stl2obj`` command. The same interface is
-available through ``python -m stl2obj``.
-
 .. code-block:: sh
 
-   stl2obj input.stl output.obj
-   python -m stl2obj model.obj model.stl
-   stl2obj --mode ASCII input.stl binary.stl
+   stl2obj model.stl model.obj
+   python -m stl2obj --mode AUTO model.stl other.stl
 
-Without ``--mode``, the path extensions select STL → OBJ or OBJ → binary STL.
-Pass ``--mode AUTO``, ``--mode ASCII``, or ``--mode BIN`` for STL-to-STL
-conversion. The mode selects the input encoding and the output uses the
-opposite encoding. Use ``stl2obj --help`` to see the available arguments.
-
-Successful conversions are quiet and exit with status ``0``. Conversion
-errors exit with status ``1`` and invalid command usage exits with status
-``2``. Both report errors to stderr.
+The Python command exits quietly with status 0 on success. Errors go to
+stderr. Status 1 means conversion failed and 2 means invalid command usage.
+Only the Python command supports ``--mode``.

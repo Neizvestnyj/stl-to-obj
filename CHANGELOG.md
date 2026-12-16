@@ -6,6 +6,10 @@ Date each version by its latest included change. Version links show the correspo
 
 ## [Unreleased]
 
+### Fixed
+
+- Clarify when STL to OBJ conversion merges nearby vertices and which CLI supports `--mode`.
+
 ## [1.2.0] - 2026-12-14
 
 ### Added

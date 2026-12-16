@@ -9,6 +9,10 @@
   number when there is one, for example `bugfix/42-fix-negative-obj-indices`.
 - Leave commits to the maintainer. Propose English Conventional Commit headers
   of at most 72 characters, for example `ci: publish GitHub releases after PyPI`.
+- Keep local plans and design notes in `docs/superpowers/` out of commits.
+  Do not stage them or include them in pull requests.
+- The maintainer reviews and accepts each branch. Wait for explicit acceptance
+  before starting the next branch, and verify its dependencies are on `master`.
 - Write all pull request titles and descriptions in English. Keep test results
   and skipped-test counts out of pull request descriptions.
 - Switch branches in a checkout used by another subagent only with explicit

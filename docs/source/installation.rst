@@ -1,35 +1,48 @@
 Installation
 ============
 
-On CPython 3.10 through 3.14, install the package with pip.
+Python package
+--------------
 
 .. code-block:: sh
 
    python -m pip install stl2obj
 
-This installs the Python API and the ``stl2obj`` command. You can also run the
-command as ``python -m stl2obj``.
+This installs the Python API and the ``stl2obj`` command. If the command
+isn't on your PATH, use ``python -m stl2obj``.
 
-Source builds require a C++20 toolchain and Python development headers.
-Install uv for development, sync the locked environment and run the Python suite.
+Wheels support CPython 3.10–3.14 on Linux (x86-64 and ARM64), Windows (x64)
+and macOS (Intel and Apple Silicon). There are no third-party Python
+runtime dependencies.
 
-.. code-block:: sh
+If pip builds from source, you'll need a C++20 compiler and the development
+headers for your Python version. The macOS deployment target defaults to 11.0.
 
-   uv sync --locked
-   uv run --locked pytest
+.. _standalone-cli:
 
-Build the standalone native CLI with CMake 3.20 or newer. On Windows, run
-these commands from a Visual Studio developer shell.
+Standalone CLI
+--------------
+
+To build the converter without Python, install CMake 3.20 or later and
+a C++20 compiler. Run these commands from the repository root.
+On Windows, use an x64 Visual Studio developer shell.
 
 .. code-block:: sh
 
    cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
    cmake --build build/native --config Release
-   ctest --test-dir build/native -C Release --output-on-failure
 
-The standalone executable accepts an input path and an output path. Use the
-platform-specific executable path in the build directory.
+With Make or Ninja, run the executable from ``build/native``.
 
 .. code-block:: sh
 
-   stl2obj input.stl output.obj
+   build/native/stl2obj model.stl model.obj
+
+Visual Studio puts the executable in a configuration subdirectory.
+
+.. code-block:: powershell
+
+   .\build\native\Release\stl2obj.exe model.stl model.obj
+
+The standalone program takes two paths. To switch between ASCII and
+binary STL, use the :ref:`Python command <python-cli>`.
