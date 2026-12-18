@@ -23,6 +23,20 @@ uv run --locked --no-default-groups --group docs sphinx-build --fail-on-warning 
 uv build
 ```
 
+## Benchmarks
+
+Run the harness tests and save a baseline before changing the converter.
+
+```sh
+uv run --locked pytest -q benchmarks
+uv run --locked python -m benchmarks.run --triangles 100000 --repeat 5 --json build/baseline.json
+```
+
+After rebuilding the extension, repeat the run on the same machine with
+`--json build/after.json`. Compare rows with the same mesh layout, operation
+and API. See the [benchmark guide](benchmarks/README.md) for how the runner
+measures time and peak memory.
+
 ## Pull requests
 
 Branch from `master`. Pick a prefix (`feature/`, `enhancement/`, `refactor/`,

@@ -65,6 +65,22 @@ Coordinates use float32. When writing OBJ, the converter can merge vertices
 within 0.0001 model units. A gap of 0.00005 units between two surfaces can
 disappear.
 
+## Benchmarks
+
+Both binary STL files contain 100,000 triangles. The grid shares corners
+and produces 50,449 OBJ vertices. The independent triangles produce 300,000.
+
+| STL to OBJ | Python API | Median time | Peak memory |
+| --- | --- | ---: | ---: |
+| Grid | `convert` | 145 ms | 39.6 MiB |
+| Grid | `convert_bytes` | 133 ms | 53.8 MiB |
+| Independent triangles | `convert` | 636 ms | 67.5 MiB |
+| Independent triangles | `convert_bytes` | 693 ms | 85.9 MiB |
+
+Each row covers five runs of stl2obj 1.2.0 on Windows 11 with CPython
+3.14.6 and an AMD Ryzen 9 9900X3D. Peak memory includes the Python process.
+See [how to reproduce the measurements](https://github.com/Neizvestnyj/stl-to-obj/blob/master/benchmarks/README.md).
+
 ## Supported platforms
 
 Wheels are available for CPython 3.10–3.14 on Linux (x86-64 and ARM64),
