@@ -23,6 +23,31 @@ uv run --locked --no-default-groups --group docs sphinx-build --fail-on-warning 
 uv build
 ```
 
+## Code checks
+
+```sh
+uv run --locked --group quality ruff check stl2obj tests/python tests/typing benchmarks
+uv run --locked --group quality mypy tests/typing/public_api.py
+```
+
+When a public signature changes, update the calls in
+[`tests/typing/public_api.py`](tests/typing/public_api.py). Mypy checks them
+without running any conversions.
+
+For C++ changes, use Clang 21. On Ubuntu, install `clang-format-21` and
+`clang-tidy-21`. From the repository root, check your branch against `master`.
+
+```sh
+base=$(git merge-base master HEAD)
+git clang-format-21 --binary clang-format-21 --extensions cpp,h --diff "$base" HEAD -- stl2obj/src tests/cpp
+cmake -S . -B build/quality -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+git ls-files -z 'stl2obj/src/*.cpp' 'tests/cpp/*.cpp' | xargs -0 clang-tidy-21 -p build/quality --quiet
+```
+
+CI checks formatting on changed lines and throughout new files. It reports
+existing clang-tidy warnings and treats `bugprone-*` warnings on changed
+lines as errors.
+
 ## Benchmarks
 
 Run the harness tests and save a baseline before changing the converter.

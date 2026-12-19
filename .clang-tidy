@@ -1,0 +1,2 @@
+Checks: '-*,bugprone-*'
+HeaderFilterRegex: '(^|/)(stl2obj/src|tests/cpp)/'

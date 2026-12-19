@@ -1,0 +1,30 @@
+"""Static checks for the Python package and native extension signatures."""
+
+from collections.abc import Callable
+from pathlib import Path
+
+from stl2obj import (
+    Stl2Obj,
+    convert,
+    convert_bytes,
+    stl_mode_converter,
+    transcode_stl_bytes,
+)
+
+
+def _check_public_api() -> None:
+    src = Path("a.stl")
+    a: bytes = convert_bytes(b"", "obj", "stl")
+    _transcoded: bytes = transcode_stl_bytes(memoryview(a), "BIN")
+    file_converter: Callable[[Path, str], None] = convert
+    stl_converter: Callable[[Path, str], None] = stl_mode_converter
+    file_converter(src, "b.obj")
+    stl_converter(src, "b.stl")
+
+    native = Stl2Obj()
+    native_bytes: bytes = native.convert_bytes(memoryview(a), "stl", "obj")
+    _native_transcoded: bytes = native.transcode_stl_bytes(native_bytes, "ASCII")
+    native_file_converter: Callable[[Path, str], None] = native.convert
+    native_stl_converter: Callable[[Path, str], None] = native.stl_mode_converter
+    native_file_converter(src, "b.obj")
+    native_stl_converter(src, "b.stl")
