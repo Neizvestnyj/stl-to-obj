@@ -104,6 +104,41 @@ jobs:
       - run: uv lock --check
       - run: uv run --locked --python ${{ matrix.python }} pytest tests/python
 
+  quality:
+    name: Python and C++ checks
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: '3.14'
+      - run: uv run --locked --group quality ruff check stl2obj tests/python tests/typing benchmarks
+      - run: uv run --locked --group quality mypy tests/typing/public_api.py
+      - name: Install Clang 21 tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-21 clang-tidy-21
+      - name: Check C++ formatting and bugprone diagnostics
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: |
+          base=$(git rev-parse --verify --quiet "$BASE_SHA^{commit}" || git rev-parse HEAD^)
+          sources=('stl2obj/src/*.cpp' 'tests/cpp/*.cpp')
+          files=("${sources[@]}" 'stl2obj/src/*.h' 'tests/cpp/*.h')
+          git clang-format-21 --binary clang-format-21 --extensions cpp,h --diff "$base" HEAD -- stl2obj/src tests/cpp
+          git diff --name-only --diff-filter=A -z "$base" HEAD -- "${files[@]}" |
+            xargs -0 -r clang-format-21 --dry-run --Werror
+
+          cmake -S . -B build/quality -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          git ls-files -z -- "${sources[@]}" | xargs -0 -r clang-tidy-21 -p build/quality --quiet
+          git diff -U0 "$base" HEAD -- "${files[@]}" |
+            clang-tidy-diff-21.py -p1 -path build/quality -clang-tidy-binary clang-tidy-21 -warnings-as-errors='bugprone-*'
+
   docs:
     name: Sphinx documentation
     runs-on: ubuntu-26.04
@@ -119,7 +154,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [native, sanitizers, fuzz, python, docs]
+    needs: [native, sanitizers, fuzz, python, quality, docs]
     if: ${{ always() }}
     runs-on: ubuntu-26.04
     permissions: {}
