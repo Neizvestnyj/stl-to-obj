@@ -1,4 +1,6 @@
 conversion.cpp
+geometry/triangulation.cpp
+geometry/welding.cpp
 obj.cpp
 output.cpp
 stl.cpp

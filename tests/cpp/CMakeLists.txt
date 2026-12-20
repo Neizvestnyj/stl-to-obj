@@ -19,6 +19,12 @@ add_executable(stl2obj_test_obj test_obj.cpp)
 target_link_libraries(stl2obj_test_obj PRIVATE stl2obj_core)
 add_test(NAME native.obj_codec COMMAND stl2obj_test_obj)
 
+foreach(test IN ITEMS triangulation welding)
+    add_executable(stl2obj_test_${test} test_${test}.cpp)
+    target_link_libraries(stl2obj_test_${test} PRIVATE stl2obj_core)
+    add_test(NAME native.${test} COMMAND stl2obj_test_${test})
+endforeach()
+
 add_executable(stl2obj_test_output test_output.cpp)
 target_link_libraries(stl2obj_test_output PRIVATE stl2obj_core)
 add_test(NAME native.atomic_output COMMAND stl2obj_test_output)

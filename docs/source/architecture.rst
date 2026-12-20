@@ -21,8 +21,17 @@ Where to find the code
    binary files whose header starts with ``solid``.
 
 ``stl2obj/src/obj.cpp``
-   Splits OBJ polygons into triangles on input and merges nearby vertices
-   on output. See the :doc:`L-shaped face example <examples>`.
+   Reads OBJ records, resolves vertex indices and adds line numbers to
+   errors. The writer emits vertices and faces in OBJ format.
+
+``stl2obj/src/geometry/triangulation.cpp``
+   Checks that a polygon is planar and its edges do not cross, then
+   splits it into triangles by clipping ears. See the
+   :doc:`L-shaped face example <examples>`.
+
+``stl2obj/src/geometry/welding.cpp``
+   Looks for nearby vertices when exporting OBJ. It keeps the original
+   positions if merging would collapse a triangle or reverse its winding.
 
 ``stl2obj/src/output.cpp``
    Writes to a temporary file next to the destination and renames it

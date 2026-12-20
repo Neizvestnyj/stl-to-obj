@@ -28,14 +28,18 @@ Mesh parse(std::string_view text) {
     return stl2obj::read_obj(input);
 }
 
-void expect_rejected(std::string_view text, std::string_view expected) {
+std::string rejection_message(std::string_view text) {
     try {
         parse(text);
     } catch (const stl2obj::FormatError& error) {
-        check(std::string_view(error.what()).find(expected) != std::string_view::npos, error.what());
-        return;
+        return error.what();
     }
     throw std::runtime_error("Accepted invalid OBJ input: " + std::string(text));
+}
+
+void expect_rejected(std::string_view text, const char* expected) {
+    const auto message = rejection_message(text);
+    check(message.find(expected) != std::string::npos, message);
 }
 
 void face_forms() {
@@ -143,7 +147,8 @@ void wide_coordinate_range() {
 
 void invalid_input() {
     expect_rejected("v 0 0\n", "vertex coordinates");
-    expect_rejected("v 0x1 0 0\n", "invalid coordinate");
+    const auto coordinate_error = rejection_message("# comment\nv 0x1 0 0\n");
+    check(coordinate_error == "OBJ line 2: invalid coordinate", coordinate_error);
     expect_rejected("v 0 0 1e-\n", "invalid coordinate");
     expect_rejected("v 0 -nan 0\n", "invalid coordinate");
     expect_rejected("v 0 1e100 0\n", "invalid coordinate");
@@ -157,10 +162,12 @@ void invalid_input() {
              "+-1", "1/", "1//", "1/1/", "1/0", "1/2", "1//2", "1//-2", "1///1",
              "1/1/1/1", "/1/1",
          }) {
-        expect_rejected(base + "f " + std::string(corner) + " 2 3", "invalid face index");
+        const auto index_error = rejection_message(base + "f " + std::string(corner) + " 2 3");
+        check(index_error == "OBJ line 6: invalid face index", index_error);
     }
     expect_rejected(base + "f 1 2", "at least three vertices");
-    expect_rejected(base + "f 1 2 1", "degenerate triangle");
+    const auto message = rejection_message(base + "f 1 2 1");
+    check(message == "OBJ line 6: degenerate triangle", message);
     expect_rejected(base + "v 0 0 1\nf 1 2 4 3", "nonplanar polygon");
     expect_rejected("v 0 0 0\nv 4 4 0\nv 0 3 0\nv 3 0 0\nf 1 2 3 4", "self-intersecting");
     expect_rejected("v 0 0 0\nv 2 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3 4", "overlapping");
