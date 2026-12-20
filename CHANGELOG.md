@@ -6,6 +6,16 @@ Date each version by its latest included change. Version links show the correspo
 
 ## [Unreleased]
 
+### Added
+
+- Document batch conversion, upload validation, and Android integration.
+- Add local benchmarks for conversion time and peak memory use with the file and bytes APIs.
+- Run Ruff and mypy in CI for Python code and type hints, and clang-format and clang-tidy for C++.
+
+### Changed
+
+- Move polygon triangulation and vertex welding into separate C++ modules with dedicated tests. OBJ conversion behavior stays the same.
+
 ### Fixed
 
 - Clarify when STL to OBJ conversion merges nearby vertices and which CLI supports `--mode`.

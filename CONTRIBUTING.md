@@ -69,8 +69,11 @@ Branch from `master`. Pick a prefix (`feature/`, `enhancement/`, `refactor/`,
 if there is one, as in `bugfix/42-fix-negative-obj-indices`.
 
 If you change how a mesh converts, include a small fixture that reproduces
-the case. Add user-visible changes under `Unreleased` in the
-[changelog](https://github.com/Neizvestnyj/stl-to-obj/blob/master/CHANGELOG.md).
+the case.
+
+Summarize changes that matter to users or contributors under `Unreleased`
+in the [changelog](https://github.com/Neizvestnyj/stl-to-obj/blob/master/CHANGELOG.md).
+Include new guides, benchmarks, CI checks, and major changes to the code structure.
 
 Write commit headers and pull requests in English. Use Conventional Commits
 and keep headers to 72 characters. Leave test results and skip counts out of

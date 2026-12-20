@@ -34,7 +34,10 @@
 
 ## Releases
 
-- Add user-visible changes to `Unreleased` in `CHANGELOG.md` as they land.
+- Review `CHANGELOG.md` before handing off each branch. Add a short note under
+  `Unreleased` for changes that matter to users or contributors, including new
+  guides, benchmarks, CI checks, and major changes to the code structure.
+  Skip routine cleanup and group related changes in one entry.
 - In a release pull request, choose the next SemVer version. Use PATCH for
   compatible fixes and release workflow changes, MINOR for backward-compatible
   features, and MAJOR for breaking changes.

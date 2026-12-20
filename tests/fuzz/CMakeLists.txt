@@ -10,3 +10,8 @@ foreach(format IN ITEMS stl obj)
     )
     target_link_options(${target} PRIVATE -fsanitize=fuzzer,address,undefined)
 endforeach()
+
+target_sources(stl2obj_fuzz_obj PRIVATE
+    "${STL2OBJ_SOURCE_DIR}/geometry/triangulation.cpp"
+    "${STL2OBJ_SOURCE_DIR}/geometry/welding.cpp"
+)
