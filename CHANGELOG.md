@@ -15,6 +15,7 @@ Date each version by its latest included change. Version links show the correspo
 ### Changed
 
 - Move polygon triangulation and vertex welding into separate C++ modules with dedicated tests. OBJ conversion behavior stays the same.
+- Use the same mesh representation and conversion options for files and in-memory buffers in the C++ core.
 
 ### Fixed
 

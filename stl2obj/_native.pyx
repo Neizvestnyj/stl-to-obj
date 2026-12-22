@@ -21,21 +21,30 @@ cdef extern from "src/conversion.h" namespace "stl2obj":
         ConversionError error
         string message
 
+    cdef cppclass ConversionOptions:
+        cpp_bool debug
+
     ctypedef int (*ProgressCallback)(int, void*) noexcept
 
-    ConversionResult convert_utf8(
-        const string& source, const string& destination, cpp_bool debug,
-        ProgressCallback progress, void* context,
+    cpp_bool valid_path_pair(const string& source, const string& destination, cpp_bool transcode) except +
+
+    ConversionResult convert_utf8_with_options(
+        const string& source, const string& destination,
+        ProgressCallback progress, void* context, const ConversionOptions& options,
     ) except + nogil
 
-    ConversionResult transcode_stl_utf8(
+    ConversionResult transcode_stl_utf8_with_options(
         const string& source, const string& destination, const string& mode,
-        ProgressCallback progress, void* context,
+        ProgressCallback progress, void* context, const ConversionOptions& options,
     ) except + nogil
 
-    string convert_bytes(const char* data, size_t length, cpp_bool from_obj) except + nogil
+    string convert_bytes_with_options(
+        const char* data, size_t length, cpp_bool from_obj, const ConversionOptions& options,
+    ) except + nogil
 
-    string transcode_stl_bytes(const char* data, size_t length, const string& mode) except + nogil
+    string transcode_stl_bytes_with_options(
+        const char* data, size_t length, const string& mode, const ConversionOptions& options,
+    ) except + nogil
 
 
 cdef extern from *:
@@ -87,6 +96,14 @@ cdef str _path_string(object value, str parameter):
     return path
 
 
+cdef bytes _preflight_filename(object path):
+    # Keep pathlib's normalization and its current leading-dot rules.
+    # Mask colons so MSVC does not strip an alternate data stream suffix.
+    if not path.suffix:
+        return b""
+    return path.name.replace(":", "_").encode("utf-8", "replace")
+
+
 cdef bytes _mesh_bytes(object data):
     if isinstance(data, bytes):
         return data
@@ -107,20 +124,24 @@ cdef void _run_conversion(
     source = _path_string(src, "src")
     destination = _path_string(dst, "dst")
     stat(source)  # Preserve FileNotFoundError for a missing source.
-    source_suffix = Path(source).suffix.lower()
     destination_path = Path(destination)
-    destination_suffix = destination_path.suffix.lower()
-    if mode is None:
-        if (source_suffix, destination_suffix) not in ((".stl", ".obj"), (".obj", ".stl")):
-            raise TypeError("Expected STL to OBJ or OBJ to STL")
-    elif (source_suffix, destination_suffix) != (".stl", ".stl"):
-        raise TypeError("STL mode conversion requires two STL paths")
+    cdef cpp_bool transcode = mode is not None
+    if not valid_path_pair(
+        _preflight_filename(Path(source)),
+        _preflight_filename(destination_path),
+        transcode,
+    ):
+        if transcode:
+            raise TypeError("STL mode conversion requires two STL paths")
+        raise TypeError("Expected STL to OBJ or OBJ to STL")
     if not destination_path.parent.exists():
         raise OSError(f"{destination_path.parent} directory does not exist")
 
+    # Validate the original paths' UTF-8 encoding after the argument checks.
     cdef string cpp_src = source.encode("utf-8")
     cdef string cpp_dst = destination.encode("utf-8")
     cdef string cpp_mode
+    cdef ConversionOptions options
     cdef ConversionResult result
     cdef _ProgressState state = None
     cdef PythonProgress bridge
@@ -135,13 +156,14 @@ cdef void _run_conversion(
         progress = PythonProgress.report
         context = &bridge
 
-    if mode is None:
+    options.debug = debug
+    if not transcode:
         with nogil:
-            result = convert_utf8(cpp_src, cpp_dst, debug, progress, context)
+            result = convert_utf8_with_options(cpp_src, cpp_dst, progress, context, options)
     else:
         cpp_mode = mode.encode("utf-8")
         with nogil:
-            result = transcode_stl_utf8(cpp_src, cpp_dst, cpp_mode, progress, context)
+            result = transcode_stl_utf8_with_options(cpp_src, cpp_dst, cpp_mode, progress, context, options)
 
     if state is not None and state.error is not None:
         raise BaseException.with_traceback(state.error, state.traceback)
@@ -182,9 +204,10 @@ cdef class Stl2Obj:
         cdef bytes payload = _mesh_bytes(data)
         cdef const char* buffer = payload
         cdef size_t length = len(payload)
+        cdef ConversionOptions options
         cdef string result
         with nogil:
-            result = convert_bytes(buffer, length, from_obj)
+            result = convert_bytes_with_options(buffer, length, from_obj, options)
         return <bytes>result
 
     def transcode_stl_bytes(self, data, mode="AUTO"):
@@ -195,7 +218,8 @@ cdef class Stl2Obj:
         cdef bytes payload = _mesh_bytes(data)
         cdef const char* buffer = payload
         cdef size_t length = len(payload)
+        cdef ConversionOptions options
         cdef string result
         with nogil:
-            result = transcode_stl_bytes(buffer, length, cpp_mode)
+            result = transcode_stl_bytes_with_options(buffer, length, cpp_mode, options)
         return <bytes>result

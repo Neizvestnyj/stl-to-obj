@@ -40,6 +40,15 @@ void check_mesh(const Mesh& mesh, const std::array<Point, 3>& expected) {
     check(mesh.front().normal == Point{0, 0, 1}, "round trip changed the normal");
 }
 
+void check_default_options(const fs::path& source) {
+    ConversionOptions options{};
+    check(!options.debug, "conversion options enabled debug by default");
+    check_success(convert_file(source, "options.obj", options));
+    check_success(convert_file(source, "legacy-options.obj", false));
+    check(bytes("options.obj") == bytes("legacy-options.obj"),
+          "default conversion options changed output");
+}
+
 void check_round_trips(const fs::path& fixtures) {
     const std::array<Point, 3> baseline{{{1, 2, 4}, {5, 2, 4}, {1, 8, 4}}};
     check_success(convert_file(fixtures / "triangle-binary.stl", "mesh.OBJ", false));
@@ -48,7 +57,7 @@ void check_round_trips(const fs::path& fixtures) {
     mesh_input.close();
     check_success(convert_file("mesh.OBJ", "round-trip.stl", false));
     std::ifstream stl_input("round-trip.stl", std::ios::binary);
-    check_mesh(read_stl(stl_input).triangles, baseline);
+    check_mesh(read_stl(stl_input).mesh.triangles, baseline);
 
     const std::array<Point, 3> shifted{{{-3, 5, 7}, {1, 5, 7}, {-3, 9, 7}}};
     const fs::path unicode_input = fs::path(u8"\u0432\u0445\u043e\u0434.obj");
@@ -56,7 +65,7 @@ void check_round_trips(const fs::path& fixtures) {
     std::ofstream(unicode_input) << "v -3 5 7\nv 1 5 7\nv -3 9 7\nf -3 -2 -1 # face 4\n";
     check_success(convert_file(unicode_input, unicode_output, false));
     std::ifstream shifted_input(unicode_output, std::ios::binary);
-    check_mesh(read_stl(shifted_input).triangles, shifted);
+    check_mesh(read_stl(shifted_input).mesh.triangles, shifted);
     shifted_input.close();
     check_success(convert_file(unicode_output, "shifted-round-trip.obj", false));
     std::ifstream obj_input("shifted-round-trip.obj");
@@ -123,6 +132,7 @@ int main(int argc, char** argv) {
     try {
         check(argc == 2, "expected the test fixtures directory");
         const fs::path fixtures = argv[1];
+        check_default_options(fixtures / "triangle-ascii.stl");
         check_round_trips(fixtures);
         check_failures(fixtures);
         check_parallel(fixtures / "triangle-ascii.stl");

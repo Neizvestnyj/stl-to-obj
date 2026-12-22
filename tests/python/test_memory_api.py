@@ -36,7 +36,7 @@ def test_convert_bytes_matches_file_conversion(fixture, src_format, dst_format, 
         ("triangle-binary.stl", "BIN"),
     ],
 )
-def test_transcode_stl_bytes_matches_file_conversion(fixture, mode, tmp_path):
+def test_transcode_stl_bytes_matches_file_conversion(fixture, mode, tmp_path, capfd):
     source = FIXTURES / fixture
     destination = tmp_path / "transcoded.stl"
     stl_mode_converter(source, destination, mode)
@@ -47,6 +47,7 @@ def test_transcode_stl_bytes_matches_file_conversion(fixture, mode, tmp_path):
     assert Stl2Obj().transcode_stl_bytes(data, mode) == expected
     if mode == "AUTO":
         assert transcode_stl_bytes(data) == expected
+    assert capfd.readouterr() == ("", "")
 
 
 def test_convert_writable_strided_memoryview_without_files(tmp_path, monkeypatch):

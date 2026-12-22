@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace stl2obj {
@@ -18,6 +19,12 @@ struct Triangle {
 };
 
 using Mesh = std::vector<Triangle>;
+
+struct MeshDocument {
+    Mesh triangles;
+    std::string name;
+};
+
 using Progress = std::function<void(std::size_t done, std::size_t total)>;
 
 class FormatError : public std::runtime_error {
