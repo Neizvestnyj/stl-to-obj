@@ -14,8 +14,17 @@ struct ConversionResult {
     std::string message;
 };
 
+struct ConversionOptions {
+    bool debug{false};
+};
+
 // Return zero to allow conversion to continue.
 using ProgressCallback = int (*)(int increment, void* context) noexcept;
+
+ConversionResult convert_file(const std::filesystem::path& source,
+                              const std::filesystem::path& destination,
+                              const ConversionOptions& options, ProgressCallback progress = nullptr,
+                              void* context = nullptr);
 
 ConversionResult convert_file(const std::filesystem::path& source,
                               const std::filesystem::path& destination,
@@ -25,12 +34,32 @@ ConversionResult convert_file(const std::filesystem::path& source,
 ConversionResult convert_utf8(const std::string& source, const std::string& destination,
                               bool debug, ProgressCallback progress, void* context);
 
+ConversionResult convert_utf8_with_options(const std::string& source,
+                                           const std::string& destination,
+                                           ProgressCallback progress, void* context,
+                                           const ConversionOptions& options);
+
 ConversionResult transcode_stl_utf8(const std::string& source, const std::string& destination,
                                     const std::string& input_mode,
                                     ProgressCallback progress, void* context);
 
+ConversionResult transcode_stl_utf8_with_options(const std::string& source,
+                                                 const std::string& destination,
+                                                 const std::string& input_mode,
+                                                 ProgressCallback progress, void* context,
+                                                 const ConversionOptions& options);
+
 std::string convert_bytes(const char* data, std::size_t length, bool from_obj);
 
+std::string convert_bytes_with_options(const char* data, std::size_t length, bool from_obj,
+                                       const ConversionOptions& options);
+
 std::string transcode_stl_bytes(const char* data, std::size_t length, const std::string& mode);
+
+std::string transcode_stl_bytes_with_options(const char* data, std::size_t length,
+                                             const std::string& mode,
+                                             const ConversionOptions& options);
+
+bool valid_path_pair(const std::string& source, const std::string& destination, bool transcode);
 
 } // namespace stl2obj

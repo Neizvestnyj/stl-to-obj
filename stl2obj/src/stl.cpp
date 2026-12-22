@@ -80,14 +80,14 @@ Point read_binary_point(const unsigned char*& bytes) {
 
 StlDocument read_binary(std::istream& input, std::string name, std::uint32_t count,
                         const Progress& progress) {
-    StlDocument document{{}, std::move(name), StlFormat::binary};
+    StlDocument document{{{}, std::move(name)}, StlFormat::binary};
     if (progress) {
         progress(0, count);
     }
-    if (std::cmp_greater(count, document.triangles.max_size())) {
+    if (std::cmp_greater(count, document.mesh.triangles.max_size())) {
         throw FormatError("Binary STL contains too many facets");
     }
-    document.triangles.reserve(count);
+    document.mesh.triangles.reserve(count);
     for (std::size_t index = 0; index < count; ++index) {
         std::array<unsigned char, binary_facet_size> bytes;
         read_bytes(input, bytes);
@@ -98,7 +98,7 @@ StlDocument read_binary(std::istream& input, std::string name, std::uint32_t cou
             vertex = read_binary_point(field);
         }
         triangle.attribute = static_cast<std::uint16_t>(field[0] | (field[1] << 8));
-        document.triangles.push_back(triangle);
+        document.mesh.triangles.push_back(triangle);
         if (progress) {
             progress(index + 1, count);
         }
@@ -162,7 +162,7 @@ std::string read_name_line(std::istream& input) {
 
 StlDocument read_ascii(std::istream& input, const Progress& progress) {
     expect(input, "solid");
-    StlDocument document{{}, display_name(read_name_line(input)), StlFormat::ascii};
+    StlDocument document{{{}, display_name(read_name_line(input))}, StlFormat::ascii};
     if (progress) {
         progress(0, 0);
     }
@@ -170,9 +170,9 @@ StlDocument read_ascii(std::istream& input, const Progress& progress) {
     for (;;) {
         std::string token;
         while (input >> token && token == "facet") {
-            document.triangles.push_back(read_ascii_facet(input));
+            document.mesh.triangles.push_back(read_ascii_facet(input));
             if (progress) {
-                progress(document.triangles.size(), 0);
+                progress(document.mesh.triangles.size(), 0);
             }
         }
         if (token != "endsolid") {
@@ -191,8 +191,8 @@ StlDocument read_ascii(std::istream& input, const Progress& progress) {
         read_name_line(input);
     }
 
-    if (progress && !document.triangles.empty()) {
-        progress(document.triangles.size(), document.triangles.size());
+    if (progress && !document.mesh.triangles.empty()) {
+        progress(document.mesh.triangles.size(), document.mesh.triangles.size());
     }
     return document;
 }
@@ -204,7 +204,7 @@ void write_binary_point(unsigned char*& bytes, const Point& point) {
     }
 }
 
-void write_binary(std::ostream& output, const StlDocument& document, const std::string& name) {
+void write_binary(std::ostream& output, const MeshDocument& document, const std::string& name) {
     if (document.triangles.size() > std::numeric_limits<std::uint32_t>::max()) {
         throw FormatError("Too many facets for a binary STL");
     }
@@ -234,7 +234,7 @@ void write_ascii_point(std::ostream& output, const Point& point) {
     output << '\n';
 }
 
-void write_ascii(std::ostream& output, const StlDocument& document, const std::string& name) {
+void write_ascii(std::ostream& output, const MeshDocument& document, const std::string& name) {
     output << std::setprecision(std::numeric_limits<float>::max_digits10);
     output << "solid " << name << '\n';
     for (const auto& triangle : document.triangles) {
@@ -300,7 +300,7 @@ StlDocument read_stl(std::istream& input, StlFormat format, const Progress& prog
     return read_ascii(source, progress);
 }
 
-void write_stl(std::ostream& output, const StlDocument& document, StlFormat output_format) {
+void write_stl(std::ostream& output, const MeshDocument& document, StlFormat output_format) {
     if (!output) {
         throw std::ios_base::failure("Could not write STL output");
     }

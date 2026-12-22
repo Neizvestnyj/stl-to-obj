@@ -62,7 +62,7 @@ StlDocument parse(std::string_view data, StlFormat mode = StlFormat::automatic,
     return read_stl(input, mode, progress);
 }
 
-std::string encode(const StlDocument& document, StlFormat format) {
+std::string encode(const MeshDocument& document, StlFormat format) {
     std::ostringstream output;
     write_stl(output, document, format);
     return output.str();
@@ -79,16 +79,20 @@ void test_binary() {
     for (const auto mode : {StlFormat::automatic, StlFormat::binary}) {
         const auto document = parse(bytes, mode);
         check(document.format == StlFormat::binary, "solid prefix misidentified a binary STL");
-        check(document.name == "solid binary name", "binary header did not supply the display name");
-        check(document.triangles.size() == 1, "binary facet count was decoded incorrectly");
-        check_facet(document.triangles.front(), facet, facet.attribute);
-        check(encode(document, StlFormat::binary) == bytes, "binary encoding changed the little-endian fixture");
+        check(document.mesh.name == "solid binary name",
+              "binary header did not supply the display name");
+        check(document.mesh.triangles.size() == 1, "binary facet count was decoded incorrectly");
+        check_facet(document.mesh.triangles.front(), facet, facet.attribute);
+        check(encode(document.mesh, StlFormat::binary) == bytes,
+              "binary encoding changed the little-endian fixture");
     }
 
     const auto empty_bytes = binary_stl(false);
     const auto empty = parse(empty_bytes);
-    check(empty.format == StlFormat::binary && empty.triangles.empty(), "zero-facet binary STL was misread");
-    check(encode(empty, StlFormat::binary) == empty_bytes, "zero-facet binary STL has the wrong encoding");
+    check(empty.format == StlFormat::binary && empty.mesh.triangles.empty(),
+          "zero-facet binary STL was misread");
+    check(encode(empty.mesh, StlFormat::binary) == empty_bytes,
+          "zero-facet binary STL has the wrong encoding");
 
     expect_format_error([&] { parse(bytes, StlFormat::ascii); }, "ASCII mode accepted binary STL");
     expect_format_error([&] { parse(bytes.substr(0, 83), StlFormat::binary); }, "incomplete binary header accepted");
@@ -107,21 +111,23 @@ void test_ascii() {
     for (const auto mode : {StlFormat::automatic, StlFormat::ascii}) {
         const auto document = parse(ascii_stl, mode);
         check(document.format == StlFormat::ascii, "ASCII STL was misidentified");
-        check(document.name == "First solid", "ASCII solid name was not trimmed");
-        check(document.triangles.size() == 1, "ASCII facet count was decoded incorrectly");
-        check_facet(document.triangles.front(), facet, 0);
+        check(document.mesh.name == "First solid", "ASCII solid name was not trimmed");
+        check(document.mesh.triangles.size() == 1, "ASCII facet count was decoded incorrectly");
+        check_facet(document.mesh.triangles.front(), facet, 0);
     }
 
     const auto empty = parse("solid\nendsolid\n", StlFormat::ascii);
-    check(empty.triangles.empty() && empty.name == "mesh", "unnamed empty ASCII STL was misread");
+    check(empty.mesh.triangles.empty() && empty.mesh.name == "mesh",
+          "unnamed empty ASCII STL was misread");
 
     const auto another = "\n\nsolid second\nfacet normal 0 0 0\nouter loop\n"
                          "vertex 1 0 0\nvertex 0 1 0\nvertex 0 0 1\nendloop\nendfacet\nendsolid second\n";
     const auto multiple = parse(std::string(ascii_stl) + another);
-    check(multiple.name == "First solid", "multiple solids changed the display name");
-    check(multiple.triangles.size() == 2, "multiple solids did not concatenate facets");
-    check_facet(multiple.triangles.front(), facet, 0);
-    check(multiple.triangles.back().vertices.front() == Point{1, 0, 0}, "solids were not parsed in order");
+    check(multiple.mesh.name == "First solid", "multiple solids changed the display name");
+    check(multiple.mesh.triangles.size() == 2, "multiple solids did not concatenate facets");
+    check_facet(multiple.mesh.triangles.front(), facet, 0);
+    check(multiple.mesh.triangles.back().vertices.front() == Point{1, 0, 0},
+          "solids were not parsed in order");
 
     expect_format_error([] { parse(ascii_stl, StlFormat::binary); }, "binary mode accepted ASCII STL");
     expect_format_error([] { parse(""); }, "empty input was accepted as STL");
@@ -148,13 +154,13 @@ void test_writing() {
     Triangle precise = facet;
     precise.normal = {1.00000012f, -3.14159274f, std::numeric_limits<float>::denorm_min()};
     precise.vertices.back().back() = std::numeric_limits<float>::max();
-    const StlDocument document{{precise}, "\t sample\nname\r", StlFormat::binary};
+    const MeshDocument document{{precise}, "\t sample\nname\r"};
 
     const auto output = encode(document, StlFormat::ascii);
     const auto roundtrip = parse(output, StlFormat::ascii);
-    check(roundtrip.name == "sample name", "output solid name retained whitespace controls");
-    check(roundtrip.triangles.size() == 1, "ASCII round-trip changed the facet count");
-    check_facet(roundtrip.triangles.front(), precise, 0);
+    check(roundtrip.mesh.name == "sample name", "output solid name retained whitespace controls");
+    check(roundtrip.mesh.triangles.size() == 1, "ASCII round-trip changed the facet count");
+    check_facet(roundtrip.mesh.triangles.front(), precise, 0);
     check(output.find(',') == std::string::npos, "ASCII output inherited the decimal comma locale");
 
     expect_format_error([&] { encode(document, StlFormat::automatic); }, "automatic output mode accepted");

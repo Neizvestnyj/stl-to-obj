@@ -220,6 +220,40 @@ def test_argument_validation_does_not_invoke_native_callbacks(tmp_path):
     assert not destination.exists()
 
 
+def test_missing_source_precedes_suffix(tmp_path):
+    events = []
+    with pytest.raises(FileNotFoundError):
+        convert(tmp_path / "missing.bad", tmp_path / "out.bad", callback=events.append)
+    assert events == []
+
+
+@pytest.mark.parametrize("filename", ["triangle.obj:stream", "..obj"])
+def test_destination_suffix_follows_pathlib(filename, tmp_path):
+    source = FIXTURES / "triangle-ascii.stl"
+    destination = tmp_path / filename
+    events = []
+
+    if destination.suffix == ".obj":
+        convert(source, destination, callback=events.append)
+        assert events == [0]
+        assert obj_vertices(destination) == TRIANGLE
+    else:
+        with pytest.raises(TypeError, match="Expected STL to OBJ or OBJ to STL"):
+            convert(source, destination, callback=events.append, progress_callback=events.append)
+        assert events == []
+        assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("ending", ["/", "/."])
+def test_destination_trailing_separator_reports_native_failure(ending, tmp_path):
+    source = FIXTURES / "triangle-ascii.stl"
+    destination = tmp_path / "triangle.obj"
+    events = []
+    convert(source, str(destination) + ending, callback=events.append)
+    assert events == [1]
+    assert not destination.exists()
+
+
 @pytest.mark.parametrize(
     ("convert_mesh", "suffix"),
     [

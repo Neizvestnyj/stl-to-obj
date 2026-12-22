@@ -3,15 +3,13 @@
 #include "mesh.h"
 
 #include <iosfwd>
-#include <string>
 
 namespace stl2obj {
 
 enum class StlFormat { automatic, ascii, binary };
 
 struct StlDocument {
-    Mesh triangles;
-    std::string name;
+    MeshDocument mesh;
     StlFormat format{StlFormat::automatic};
 };
 
@@ -20,6 +18,6 @@ struct StlDocument {
 StlDocument read_stl(std::istream& input, StlFormat format = StlFormat::automatic,
                      const Progress& progress = {});
 
-void write_stl(std::ostream& output, const StlDocument& document, StlFormat output_format);
+void write_stl(std::ostream& output, const MeshDocument& document, StlFormat output_format);
 
 } // namespace stl2obj

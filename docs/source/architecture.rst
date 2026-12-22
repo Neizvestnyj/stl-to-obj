@@ -9,16 +9,22 @@ Where to find the code
 ----------------------
 
 ``stl2obj/_native.pyx``
-   Converts Python paths and buffers, releases the GIL during conversion
-   and reacquires it for Python callbacks.
+   Validates Python arguments and prepares native paths, buffers and options.
+   It releases the GIL during conversion and reacquires it for Python callbacks.
 
 ``stl2obj/src/conversion.cpp``
-   Chooses the reader and writer. Files and byte buffers go through
-   the same conversion code.
+   Chooses the reader and writer. File and byte conversions use the same
+   document model, ``ConversionOptions`` and writer selection. Python and
+   the standalone executable use the same rules for path extensions.
+
+``stl2obj/src/mesh.h``
+   Defines ``MeshDocument`` with a triangle mesh and a display name.
 
 ``stl2obj/src/stl.cpp``
    Checks the binary file size against the facet count. This also handles
-   binary files whose header starts with ``solid``.
+   binary files whose header starts with ``solid``. The reader returns the
+   mesh document and the input encoding. The writer takes a mesh document
+   and an explicit output encoding.
 
 ``stl2obj/src/obj.cpp``
    Reads OBJ records, resolves vertex indices and adds line numbers to
