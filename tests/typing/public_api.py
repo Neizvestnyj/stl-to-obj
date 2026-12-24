@@ -28,3 +28,8 @@ def _check_public_api() -> None:
     native_stl_converter: Callable[[Path, str], None] = native.stl_mode_converter
     native_file_converter(src, "b.obj")
     native_stl_converter(src, "b.stl")
+
+    convert(src, "b.obj", weld_tolerance=None)
+    native.convert(src, "b.obj", weld_tolerance=0.125)
+    _exact: bytes = convert_bytes(a, "stl", "obj", weld_tolerance=0)
+    _separate: bytes = native.convert_bytes(a, "stl", "obj", weld_tolerance=None)

@@ -29,10 +29,10 @@ before accepting the result.
 Small gaps and lost metadata
 ----------------------------
 
-Coordinates use float32. An STL with several ``solid`` blocks becomes
-one OBJ object. Vertices from different triangles can share an OBJ index
-if they are within 0.0001 model units. A gap of 0.00005 units can disappear.
-The converter keeps distinct corners of the same triangle separate.
+An STL with several ``solid`` blocks becomes one OBJ object. A gap of
+0.00005 model units can disappear at the default welding tolerance of
+0.0001. Use ``weld_tolerance=0`` to preserve gaps that survive float32
+rounding. See :ref:`vertex-welding` for the other settings.
 
 When converting back to STL, the order of the triangle's vertices
 determines its normal. OBJ materials, texture coordinates, vertex normals

@@ -26,9 +26,15 @@ def convert(
     debug: bool = False,
     callback: _Callback | None = None,
     progress_callback: _Callback | None = None,
+    *,
+    weld_tolerance: float | None = 1e-4,
 ) -> None:
-    """Convert an STL file to OBJ or an OBJ file to binary STL."""
-    Stl2Obj().convert(src, dst, debug, callback, progress_callback)
+    """Convert an STL file to OBJ or an OBJ file to binary STL.
+
+    For OBJ output, weld_tolerance is an absolute distance in model units.
+    Use zero for exact float32 positions or None to keep every corner.
+    """
+    Stl2Obj().convert(src, dst, debug, callback, progress_callback, weld_tolerance=weld_tolerance)
 
 
 def stl_mode_converter(
@@ -42,9 +48,18 @@ def stl_mode_converter(
     Stl2Obj().stl_mode_converter(src, dst, mode, callback, progress_callback)
 
 
-def convert_bytes(data: bytes | memoryview, src_format: str, dst_format: str) -> bytes:
-    """Convert STL bytes to OBJ or OBJ bytes to binary STL."""
-    return Stl2Obj().convert_bytes(data, src_format, dst_format)
+def convert_bytes(
+    data: bytes | memoryview,
+    src_format: str,
+    dst_format: str,
+    *,
+    weld_tolerance: float | None = 1e-4,
+) -> bytes:
+    """Convert STL bytes to OBJ or OBJ bytes to binary STL.
+
+    For OBJ output, weld_tolerance has the same meaning as in convert.
+    """
+    return Stl2Obj().convert_bytes(data, src_format, dst_format, weld_tolerance=weld_tolerance)
 
 
 def transcode_stl_bytes(data: bytes | memoryview, mode: _StlMode = "AUTO") -> bytes:

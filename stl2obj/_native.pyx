@@ -1,6 +1,7 @@
 # cython: language_level=3
 
 from libcpp cimport bool as cpp_bool
+from libcpp.optional cimport optional
 from libcpp.string cimport string
 
 from os import fspath, stat
@@ -23,6 +24,8 @@ cdef extern from "src/conversion.h" namespace "stl2obj":
 
     cdef cppclass ConversionOptions:
         cpp_bool debug
+        optional[double] weld_tolerance
+        void validate_welding(cpp_bool to_obj) except +
 
     ctypedef int (*ProgressCallback)(int, void*) noexcept
 
@@ -112,9 +115,21 @@ cdef bytes _mesh_bytes(object data):
     raise TypeError("data must be bytes or memoryview")
 
 
+cdef void _set_weld_tolerance(ConversionOptions& options, object value) except *:
+    if value is None:
+        options.weld_tolerance.reset()
+    elif isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError("weld_tolerance must be a number or None")
+    else:
+        try:
+            options.weld_tolerance = optional[double](<double>value)
+        except OverflowError:
+            raise ValueError("weld_tolerance must be finite") from None
+
+
 cdef void _run_conversion(
     object src, object dst, cpp_bool debug, object mode, object callback,
-    object progress_callback,
+    object progress_callback, object weld_tolerance=1e-4,
 ) except *:
     if callback is not None and not callable(callback):
         raise TypeError("callback must be callable")
@@ -137,11 +152,17 @@ cdef void _run_conversion(
     if not destination_path.parent.exists():
         raise OSError(f"{destination_path.parent} directory does not exist")
 
+    cdef ConversionOptions options
+    options.debug = debug
+    if not transcode:
+        _set_weld_tolerance(options, weld_tolerance)
+        # Reject invalid options before wiring up completion and progress callbacks.
+        options.validate_welding(destination_path.suffix.lower() == ".obj")
+
     # Validate the original paths' UTF-8 encoding after the argument checks.
     cdef string cpp_src = source.encode("utf-8")
     cdef string cpp_dst = destination.encode("utf-8")
     cdef string cpp_mode
-    cdef ConversionOptions options
     cdef ConversionResult result
     cdef _ProgressState state = None
     cdef PythonProgress bridge
@@ -156,7 +177,6 @@ cdef void _run_conversion(
         progress = PythonProgress.report
         context = &bridge
 
-    options.debug = debug
     if not transcode:
         with nogil:
             result = convert_utf8_with_options(cpp_src, cpp_dst, progress, context, options)
@@ -179,9 +199,9 @@ cdef void _run_conversion(
 
 
 cdef class Stl2Obj:
-    def convert(self, src, dst, debug=True, callback=None, progress_callback=None):
+    def convert(self, src, dst, debug=True, callback=None, progress_callback=None, *, weld_tolerance=1e-4):
         """Convert an STL file to OBJ or an OBJ file to binary STL."""
-        _run_conversion(src, dst, bool(debug), None, callback, progress_callback)
+        _run_conversion(src, dst, bool(debug), None, callback, progress_callback, weld_tolerance)
 
     def stl_mode_converter(self, src, dst, mode="AUTO", callback=None, progress_callback=None):
         """Convert between ASCII and binary STL, using mode as the input format."""
@@ -191,7 +211,7 @@ cdef class Stl2Obj:
             raise ValueError("mode must contain no NUL characters")
         _run_conversion(src, dst, False, mode, callback, progress_callback)
 
-    def convert_bytes(self, data, src_format, dst_format):
+    def convert_bytes(self, data, src_format, dst_format, *, weld_tolerance=1e-4):
         """Convert STL bytes to OBJ or OBJ bytes to binary STL."""
         if not isinstance(src_format, str) or not isinstance(dst_format, str):
             raise TypeError("src_format and dst_format must be strings")
@@ -206,6 +226,7 @@ cdef class Stl2Obj:
         cdef size_t length = len(payload)
         cdef ConversionOptions options
         cdef string result
+        _set_weld_tolerance(options, weld_tolerance)
         with nogil:
             result = convert_bytes_with_options(buffer, length, from_obj, options)
         return <bytes>result

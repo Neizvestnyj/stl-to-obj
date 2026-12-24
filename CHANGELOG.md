@@ -8,6 +8,7 @@ Date each version by its latest included change. Version links show the correspo
 
 ### Added
 
+- Control vertex welding during STL to OBJ conversion with `weld_tolerance` in Python or `--weld-tolerance` in the Python CLI. The default remains 0.0001 model units.
 - Document batch conversion, upload validation, and Android integration.
 - Add local benchmarks for conversion time and peak memory use with the file and bytes APIs.
 - Run Ruff and mypy in CI for Python code and type hints, and clang-format and clang-tidy for C++.
@@ -16,6 +17,11 @@ Date each version by its latest included change. Version links show the correspo
 
 - Move polygon triangulation and vertex welding into separate C++ modules with dedicated tests. OBJ conversion behavior stays the same.
 - Use the same mesh representation and conversion options for files and in-memory buffers in the C++ core.
+- Require Python 3.13 or later to build the documentation. The package still supports Python 3.10 and later.
+
+### Security
+
+- Update Docutils to 0.23.2 in the development and documentation environments to address [CVE-2026-144963](https://github.com/advisories/GHSA-c3cf-rq9c-2hg9).
 
 ### Fixed
 

@@ -216,11 +216,12 @@ Mesh read_obj(std::istream& input, const Progress& progress) {
     return result;
 }
 
-void write_obj(std::ostream& output, const Mesh& mesh, std::string_view name) {
+void write_obj(std::ostream& output, const Mesh& mesh, std::string_view name,
+               std::optional<double> weld_tolerance) {
     if (!output) {
         throw std::ios_base::failure("Could not write OBJ output");
     }
-    geometry::VertexTable vertices;
+    geometry::VertexTable vertices(weld_tolerance);
     std::vector<std::array<std::size_t, 3>> faces;
     faces.reserve(mesh.size());
     for (const auto& triangle : mesh) {

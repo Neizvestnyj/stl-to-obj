@@ -1,5 +1,6 @@
 #include "conversion.h"
 
+#include "geometry/welding.h"
 #include "obj.h"
 #include "output.h"
 #include "stl.h"
@@ -124,10 +125,11 @@ ReadResult read_document(std::istream& input, Direction direction, StlFormat for
     return {std::move(document.mesh), document.format};
 }
 
-void write_document(std::ostream& output, const ReadResult& document, Direction direction) {
+void write_document(std::ostream& output, const ReadResult& document, Direction direction,
+                    const ConversionOptions& options) {
     switch (direction) {
         case Direction::stl_to_obj:
-            write_obj(output, document.mesh.triangles, document.mesh.name);
+            write_obj(output, document.mesh.triangles, document.mesh.name, options.weld_tolerance);
             break;
         case Direction::obj_to_stl:
             write_stl(output, document.mesh, StlFormat::binary);
@@ -162,6 +164,7 @@ ConversionResult run(const fs::path& source, const fs::path& destination,
         }
 
         const StlFormat format = input_format(mode.value_or("AUTO"));
+        options.validate_welding(*direction == Direction::stl_to_obj);
         const fs::path input_path = absolute_file_path(source);
         const fs::path output_path = absolute_file_path(destination);
         if (!fs::is_regular_file(input_path)) {
@@ -179,7 +182,7 @@ ConversionResult run(const fs::path& source, const fs::path& destination,
         ProgressReporter progress(callback, context);
         const auto document = read_document(input, *direction, format, progress.for_reading());
         write_output(output_path, [&](std::ostream& output) {
-            write_document(output, document, *direction);
+            write_document(output, document, *direction, options);
             progress.finish();
         });
     } catch (const Cancelled&) {
@@ -198,12 +201,13 @@ ConversionResult run(const fs::path& source, const fs::path& destination,
 std::string run_bytes(const char* data, std::size_t length, Direction direction, StlFormat format,
                       const ConversionOptions& options) {
     try {
+        options.validate_welding(direction == Direction::stl_to_obj);
         std::istringstream input(std::string(data, length), std::ios::binary);
         input.exceptions(std::ios::badbit);
         const auto document = read_document(input, direction, format);
         std::ostringstream output(std::ios::binary);
         output.exceptions(std::ios::badbit | std::ios::failbit);
-        write_document(output, document, direction);
+        write_document(output, document, direction, options);
         auto result = std::move(output).str();
         report_success(options);
         return result;
@@ -218,6 +222,13 @@ fs::path utf8_path(const std::string& value) {
 }
 
 } // namespace
+
+void ConversionOptions::validate_welding(bool to_obj) const {
+    geometry::validate_weld_tolerance(weld_tolerance);
+    if (!to_obj && weld_tolerance != ConversionOptions{}.weld_tolerance) {
+        throw std::invalid_argument("weld_tolerance can only be changed for STL to OBJ");
+    }
+}
 
 bool valid_path_pair(const std::string& source, const std::string& destination, bool transcode) {
     return path_direction(extension(utf8_path(source)), extension(utf8_path(destination)),

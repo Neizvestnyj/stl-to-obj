@@ -2,17 +2,13 @@
 
 #include <cmath>
 #include <functional>
+#include <limits>
+#include <stdexcept>
 
 namespace stl2obj::geometry {
 namespace {
 
-constexpr double weld_distance_squared = 1e-8;
-constexpr double cells_per_unit = 1e4;
-
-Vector cell_for(const Point& point) {
-    return {std::floor(point[0] * cells_per_unit), std::floor(point[1] * cells_per_unit),
-            std::floor(point[2] * cells_per_unit)};
-}
+constexpr double default_tolerance = 1e-4;
 
 bool can_merge(const Point& candidate, const std::array<Point, 3>& triangle,
                const std::array<Point, 3>& positions, std::size_t current) {
@@ -27,22 +23,71 @@ bool can_merge(const Point& candidate, const std::array<Point, 3>& triangle,
 
 } // namespace
 
-std::size_t VertexTable::CellHash::operator()(const Vector& cell) const {
+void validate_weld_tolerance(std::optional<double> tolerance) {
+    if (tolerance && (!std::isfinite(*tolerance) || *tolerance < 0)) {
+        throw std::invalid_argument("weld_tolerance must be finite and nonnegative or None");
+    }
+}
+
+VertexTable::VertexTable(std::optional<double> tolerance)
+    : enabled_(tolerance.has_value()), tolerance_(tolerance.value_or(0)) {
+    validate_weld_tolerance(tolerance);
+}
+
+template <typename T>
+std::size_t VertexTable::CoordinateHash::operator()(const std::array<T, 3>& coordinates) const {
     std::size_t hash{};
-    for (double coordinate : cell) {
-        hash ^= std::hash<double>{}(coordinate) + 0x9e3779b9U + (hash << 6) + (hash >> 2);
+    for (T coordinate : coordinates) {
+        hash ^= std::hash<T>{}(coordinate) + 0x9e3779b9U + (hash << 6) + (hash >> 2);
     }
     return hash;
 }
 
+Vector VertexTable::cell_for(const Point& point) const {
+    // Keep the original scaling and distance arithmetic for the default grid.
+    if (tolerance_ == default_tolerance) {
+        return {std::floor(point[0] * 1e4), std::floor(point[1] * 1e4), std::floor(point[2] * 1e4)};
+    }
+    return {std::floor(point[0] / tolerance_), std::floor(point[1] / tolerance_),
+            std::floor(point[2] / tolerance_)};
+}
+
+bool VertexTable::within_tolerance(const Vector& delta) const {
+    if (tolerance_ == default_tolerance) {
+        return dot(delta, delta) <= 1e-8;
+    }
+    return std::hypot(delta[0], delta[1], delta[2]) <= tolerance_;
+}
+
 std::array<std::size_t, 3> VertexTable::add(const std::array<Point, 3>& triangle) {
-    std::array<std::size_t, 3> indices{};
-    auto positions = triangle;
-    for (std::size_t i = 0; i < triangle.size(); ++i) {
-        const auto& point = triangle[i];
+    for (const auto& point : triangle) {
         if (!std::isfinite(point[0]) || !std::isfinite(point[1]) || !std::isfinite(point[2])) {
             throw FormatError("OBJ vertex contains a nonfinite coordinate");
         }
+    }
+    if (!enabled_) {
+        const auto first = points_.size() + 1;
+        points_.insert(points_.end(), triangle.begin(), triangle.end());
+        return {first, first + 1, first + 2};
+    }
+
+    std::array<std::size_t, 3> indices{};
+    // Distinct float coordinates cannot be closer than this. Avoid scaling by
+    // zero or by a tolerance too small to form a finite grid.
+    if (tolerance_ < std::numeric_limits<float>::denorm_min()) {
+        for (std::size_t i = 0; i < triangle.size(); ++i) {
+            auto& index = exact_[triangle[i]];
+            if (!index) {
+                points_.push_back(triangle[i]);
+                index = points_.size();
+            }
+            indices[i] = index;
+        }
+        return indices;
+    }
+
+    auto positions = triangle;
+    for (std::size_t i = 0; i < triangle.size(); ++i) {
         indices[i] = find_nearby(triangle, positions, i);
         if (indices[i]) {
             positions[i] = points_[indices[i] - 1];
@@ -104,8 +149,7 @@ std::size_t VertexTable::find_in_cell(const Vector& cell, const std::array<Point
             return id;
         }
         const auto delta = offset(triangle[current], point);
-        if (!nearby && dot(delta, delta) <= weld_distance_squared &&
-            can_merge(point, triangle, positions, current)) {
+        if (!nearby && within_tolerance(delta) && can_merge(point, triangle, positions, current)) {
             nearby = id;
         }
     }

@@ -41,6 +41,7 @@ The Python package installs the `stl2obj` command.
 
 ```sh
 stl2obj model.stl model.obj
+stl2obj model.stl exact.obj --weld-tolerance 0
 stl2obj model.obj roundtrip.stl
 python -m stl2obj --mode AUTO model.stl other.stl
 ```
@@ -57,13 +58,14 @@ STL stores triangles, so this six-sided OBJ face becomes four triangles.
 
 | Conversion | Result |
 | --- | --- |
-| STL to OBJ | Reads ASCII or binary STL. Combines all `solid` blocks into one object. |
+| STL to OBJ | Reads ASCII or binary STL. Combines all `solid` blocks into one object. Use `weld_tolerance` to control which vertices share an index. |
 | OBJ to STL | Accepts simple planar polygons and negative indices. Writes binary STL with normals computed from vertex order. Drops OBJ normals, textures, materials and groups. |
 | STL to STL | Keeps facet normals. Use `AUTO` to detect the input encoding or specify `ASCII` or `BIN`. |
 
-Coordinates use float32. When writing OBJ, the converter can merge vertices
-within 0.0001 model units. A gap of 0.00005 units between two surfaces can
-disappear.
+By default, OBJ export can merge vertices within 0.0001 model units.
+To preserve smaller gaps, pass `weld_tolerance=0` to `convert` or `convert_bytes`.
+Only positions that match after conversion to float32 will share an index.
+Use `weld_tolerance=None` (`--weld-tolerance off`) for three new vertices per triangle.
 
 ## Benchmarks
 

@@ -15,12 +15,13 @@ cmake --build build/native --config Release
 ctest --test-dir build/native -C Release --output-on-failure
 ```
 
-The following commands build the HTML docs in `build/docs` and the Python
-distributions in `dist`.
+Building the HTML docs requires Python 3.13 or later. The following
+commands use the same Python version as CI and write the docs to
+`build/docs` and the Python distributions to `dist`.
 
 ```sh
-uv run --locked --no-default-groups --group docs sphinx-build --fail-on-warning --builder html docs/source build/docs
-uv build
+uv run --locked --python 3.14 --no-default-groups --group docs sphinx-build --fail-on-warning --builder html docs/source build/docs
+uv build --python 3.14
 ```
 
 ## Code checks

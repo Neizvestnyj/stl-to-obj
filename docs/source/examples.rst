@@ -29,6 +29,25 @@ The numbers refer to the OBJ vertices. Each STL triangle stores the
 coordinates of its three corners. You can read the triangle count from
 the four bytes after the 80-byte binary STL header.
 
+Choose which vertices to share
+------------------------------
+
+The sample cube has 12 triangles and 8 distinct corners. Run this example
+from the repository root to compare two :ref:`vertex welding <vertex-welding>`
+settings.
+
+.. code-block:: python
+
+   from pathlib import Path
+   from stl2obj import convert_bytes
+
+   cube = Path("files/cube.stl").read_bytes()
+   shared = convert_bytes(cube, "stl", "obj", weld_tolerance=0)
+   separate = convert_bytes(cube, "stl", "obj", weld_tolerance=None)
+
+   assert sum(line.startswith(b"v ") for line in shared.splitlines()) == 8
+   assert sum(line.startswith(b"v ") for line in separate.splitlines()) == 36
+
 Convert a file with a callback
 ------------------------------
 

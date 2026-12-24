@@ -36,8 +36,9 @@ Where to find the code
    :doc:`L-shaped face example <examples>`.
 
 ``stl2obj/src/geometry/welding.cpp``
-   Looks for nearby vertices when exporting OBJ. It keeps the original
-   positions if merging would collapse a triangle or reverse its winding.
+   Assigns OBJ vertex indices according to the :ref:`welding tolerance <vertex-welding>`.
+   Each export builds its own vertex table. A merge that would collapse
+   a triangle or reverse its winding leaves the original positions intact.
 
 ``stl2obj/src/output.cpp``
    Writes to a temporary file next to the destination and renames it
