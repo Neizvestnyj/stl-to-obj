@@ -27,9 +27,14 @@ struct MeshDocument {
 
 using Progress = std::function<void(std::size_t done, std::size_t total)>;
 
+enum class MeshIssue { none, malformed, empty, degenerate };
+
 class FormatError : public std::runtime_error {
 public:
-    using std::runtime_error::runtime_error;
+    explicit FormatError(const std::string& message, MeshIssue issue = MeshIssue::malformed)
+        : std::runtime_error(message), issue(issue) {}
+
+    MeshIssue issue;
 };
 
 } // namespace stl2obj

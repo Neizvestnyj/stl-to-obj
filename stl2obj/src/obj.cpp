@@ -199,7 +199,8 @@ Mesh read_obj(std::istream& input, const Progress& progress) {
                 geometry::triangulate(face, records.vertices, result);
             }
         } catch (const FormatError& error) {
-            throw FormatError("OBJ line " + std::to_string(line_number) + ": " + error.what());
+            throw FormatError("OBJ line " + std::to_string(line_number) + ": " + error.what(),
+                              error.issue);
         }
         if (progress) {
             bytes += line.size() + !input.eof();

@@ -16,6 +16,7 @@ class Stl2Obj:
         progress_callback: _Callback | None = None,
         *,
         weld_tolerance: float | None = 1e-4,
+        strict: bool = False,
     ) -> None: ...
     def stl_mode_converter(
         self,
@@ -24,6 +25,8 @@ class Stl2Obj:
         mode: _StlMode = "AUTO",
         callback: _Callback | None = None,
         progress_callback: _Callback | None = None,
+        *,
+        strict: bool = False,
     ) -> None: ...
     def convert_bytes(
         self,
@@ -32,5 +35,8 @@ class Stl2Obj:
         dst_format: str,
         *,
         weld_tolerance: float | None = 1e-4,
+        strict: bool = False,
     ) -> bytes: ...
-    def transcode_stl_bytes(self, data: bytes | memoryview, mode: _StlMode = "AUTO") -> bytes: ...
+    def transcode_stl_bytes(
+        self, data: bytes | memoryview, mode: _StlMode = "AUTO", *, strict: bool = False
+    ) -> bytes: ...

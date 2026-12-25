@@ -13,7 +13,7 @@ Triangle make_triangle(const Point& a, const Point& b, const Point& c) {
     const auto normal = triangle_normal(a, b, c);
     const double length = std::hypot(normal[0], normal[1], normal[2]);
     if (length == 0) {
-        throw FormatError("degenerate triangle");
+        throw FormatError("degenerate triangle", MeshIssue::degenerate);
     }
     return {{static_cast<float>(normal[0] / length), static_cast<float>(normal[1] / length),
              static_cast<float>(normal[2] / length)},
@@ -46,7 +46,7 @@ void check_polygon(const std::vector<Projected>& points) {
         const auto& b = points[(i + 1) % points.size()];
         const auto& c = points[(i + 2) % points.size()];
         if (a == b || (orientation(a, b, c) == 0 && (in_bounds(c, a, b) || in_bounds(a, b, c)))) {
-            throw FormatError("polygon has overlapping or collapsed edges");
+            throw FormatError("polygon has overlapping or collapsed edges", MeshIssue::degenerate);
         }
         // Adjacent edges already share an endpoint. Check each other pair once.
         const std::size_t end = i == 0 ? points.size() - 1 : points.size();
@@ -78,7 +78,7 @@ std::vector<Projected> project_polygon(const std::vector<Point>& vertices,
                                        std::size_t axis) {
     const double length = std::hypot(normal[0], normal[1], normal[2]);
     if (length == 0) {
-        throw FormatError("degenerate polygon");
+        throw FormatError("degenerate polygon", MeshIssue::degenerate);
     }
     const auto& origin = vertices[face.front()];
     double scale{};
