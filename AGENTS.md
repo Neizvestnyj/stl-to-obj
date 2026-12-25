@@ -38,10 +38,13 @@
   `Unreleased` for changes that matter to users or contributors, including new
   guides, benchmarks, CI checks, and major changes to the code structure.
   Skip routine cleanup and group related changes in one entry.
-- In a release pull request, choose the next SemVer version. Use PATCH for
-  compatible fixes and release workflow changes, MINOR for backward-compatible
-  features, and MAJOR for breaking changes.
-- Update the version in `pyproject.toml` and `uv.lock` in the release pull request.
+- Include the version bump, lockfile and release notes in the same commit
+  as the last change for the release. Use that change's pull request and
+  mention the target version in its description. Keep earlier pull requests
+  on the current version with their notes under `Unreleased`.
+- Use SemVer. Choose PATCH for compatible fixes and release workflow changes,
+  MINOR for backward-compatible features, and MAJOR for breaking changes.
+- Update the version in `pyproject.toml` and run `uv lock` to refresh `uv.lock`.
   Move the prepared changelog notes into the matching version section, date it
   by its latest included change, and update the comparison links.
 - Keep changelog notes in English. Use dated `## [X.Y.Z] - YYYY-MM-DD`

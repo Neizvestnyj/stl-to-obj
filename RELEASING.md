@@ -1,6 +1,11 @@
 # Releasing stl2obj
 
-## Release pull request
+## Prepare the final change
+
+Keep notes under `Unreleased` until the last change for the version is ready.
+Include the following updates in the same commit as that change. Mention the
+version in the pull request description so reviewers know that merging it
+will start the release once CI passes.
 
 1. Bump the patch version for compatible fixes or release workflow changes,
    the minor version for backward-compatible features, or the major version

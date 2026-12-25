@@ -6,6 +6,8 @@ Date each version by its latest included change. Version links show the correspo
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
 ### Added
 
 - Control vertex welding during STL to OBJ conversion with `weld_tolerance` in Python or `--weld-tolerance` in the Python CLI. The default remains 0.0001 model units.
@@ -136,7 +138,8 @@ Date each version by its latest included change. Version links show the correspo
 - Publish the first PyPI release with STL-to-OBJ conversion through a Cython extension backed by C++.
 - Provide Python callbacks for conversion progress and completion.
 
-[Unreleased]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.2.0...master
+[Unreleased]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.3.0...master
+[1.3.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/0.3...v1.0.0
