@@ -10,7 +10,7 @@ from threading import Barrier
 
 import pytest
 
-from stl2obj import Stl2Obj, __version__, convert, stl_mode_converter
+from stl2obj import Stl2Obj, __version__, convert, convert_bytes, stl_mode_converter
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -227,6 +227,46 @@ def test_missing_source_precedes_suffix(tmp_path):
     assert events == []
 
 
+@pytest.mark.parametrize(
+    ("tolerance", "error"),
+    [
+        (-1, ValueError),
+        (float("nan"), ValueError),
+        (float("inf"), ValueError),
+        (-float("inf"), ValueError),
+        (10**400, ValueError),
+        (True, TypeError),
+        (False, TypeError),
+        ("0.125", TypeError),
+    ],
+)
+def test_invalid_weld_tolerance_fails_before_conversion(tolerance, error, tmp_path):
+    source = FIXTURES / "triangle-binary.stl"
+    destination = tmp_path / "existing.obj"
+    destination.write_bytes(b"original")
+    events = []
+    with pytest.raises(error, match="weld_tolerance"):
+        convert(source, destination, False, events.append, events.append, weld_tolerance=tolerance)
+    assert events == []
+    assert destination.read_bytes() == b"original"
+    with pytest.raises(error, match="weld_tolerance"):
+        convert_bytes(source.read_bytes(), "stl", "obj", weld_tolerance=tolerance)
+
+
+@pytest.mark.parametrize("tolerance", [None, 0, 0.125])
+def test_obj_to_stl_rejects_weld_settings_before_callbacks(tolerance, tmp_path):
+    source = FIXTURES / "triangle.obj"
+    destination = tmp_path / "existing.stl"
+    destination.write_bytes(b"original")
+    events = []
+    with pytest.raises(ValueError, match="weld_tolerance"):
+        Stl2Obj().convert(source, destination, False, events.append, events.append, weld_tolerance=tolerance)
+    assert events == []
+    assert destination.read_bytes() == b"original"
+    convert(source, destination, weld_tolerance=1e-4)
+    assert binary_stl_vertices(destination) == TRIANGLE
+
+
 @pytest.mark.parametrize("filename", ["triangle.obj:stream", "..obj"])
 def test_destination_suffix_follows_pathlib(filename, tmp_path):
     source = FIXTURES / "triangle-ascii.stl"
@@ -306,11 +346,32 @@ def test_cli_converts_mesh(source, suffix, args, read_vertices, tmp_path):
     assert read_vertices(output) == TRIANGLE
 
 
+@pytest.mark.parametrize(("value", "count"), [("off", 6), ("0", 3), ("0.125", 3)])
+def test_cli_weld_tolerance(value, count, tmp_path):
+    source = tmp_path / "repeated.stl"
+    data = (FIXTURES / "triangle-binary.stl").read_bytes()
+    source.write_bytes(data[:80] + struct.pack("<I", 2) + data[84:] * 2)
+    destination = tmp_path / "out.obj"
+    result = subprocess.run(
+        [sys.executable, "-m", "stl2obj", str(source), str(destination), "--weld-tolerance", value],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert obj_vertices(destination) == TRIANGLE * (count // 3)
+
+
 @pytest.mark.parametrize(
     ("args", "status", "message"),
     [
         ([], 1, "stl2obj:"),
         (["--mode", "invalid"], 2, "invalid choice"),
+        (["--weld-tolerance", "invalid"], 2, "--weld-tolerance"),
+        (["--weld-tolerance", "-1"], 2, "--weld-tolerance"),
+        (["--weld-tolerance", "nan"], 2, "--weld-tolerance"),
+        (["--weld-tolerance", "inf"], 2, "--weld-tolerance"),
+        (["--weld-tolerance", "off"], 2, "--weld-tolerance"),
+        (["--weld-tolerance", "1e-4", "--mode", "AUTO"], 2, "--weld-tolerance"),
     ],
 )
 def test_cli_reports_errors_on_stderr(args, status, message, tmp_path):

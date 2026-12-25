@@ -1,4 +1,7 @@
+import struct
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 
@@ -6,6 +9,77 @@ from stl2obj import Stl2Obj, convert, convert_bytes, stl_mode_converter, transco
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def layers(gap):
+    return struct.pack("<80sI", b"layers", 2) + b"".join(
+        struct.pack("<12fH", 0, 0, 1, 0, 0, z, 1, 0, z, 0, 1, z, 0) for z in (0, gap)
+    )
+
+
+@pytest.mark.parametrize(
+    ("gap", "tolerance", "count"),
+    [
+        (5e-5, 1e-4, 3),
+        (2e-4, 1e-4, 6),
+        (5e-5, 0, 6),
+        (0, 0, 3),
+        (0, None, 6),
+        (2e-4, 3e-4, 3),
+        (5e-5, 1e-300, 6),
+    ],
+)
+def test_weld(gap, tolerance, count):
+    data = layers(gap)
+    obj = convert_bytes(data, "stl", "obj", weld_tolerance=tolerance)
+    assert obj == Stl2Obj().convert_bytes(memoryview(data), "STL", "OBJ", weld_tolerance=tolerance)
+    assert sum(line.startswith(b"v ") for line in obj.splitlines()) == count
+    assert sum(line.startswith(b"f ") for line in obj.splitlines()) == 2
+
+
+def test_huge_weld_tolerance_can_reuse_a_distant_corner():
+    data = bytearray(layers(0))
+    # Move only the first corner of the second facet along Z.
+    struct.pack_into("<f", data, 84 + 50 + 12 + 8, 1e30)
+    obj = convert_bytes(bytes(data), "stl", "obj", weld_tolerance=1e308)
+    assert obj.splitlines()[-2:] == [b"f 1 2 3", b"f 1 2 3"]
+    assert sum(line.startswith(b"v ") for line in obj.splitlines()) == 3
+
+
+@pytest.mark.parametrize("tolerance", [None, 0, 3e-4])
+def test_weld_file_and_memory_agree(tolerance, tmp_path):
+    source = tmp_path / "layers.STL"
+    destination = tmp_path / "layers.OBJ"
+    data = layers(2e-4)
+    source.write_bytes(data)
+    expected = convert_bytes(data, "stl", "obj", weld_tolerance=tolerance)
+    for converter in (convert, Stl2Obj().convert):
+        destination.write_bytes(b"old content")
+        converter(source, destination, False, weld_tolerance=tolerance)
+        assert destination.read_bytes() == expected
+
+
+def test_weld_settings_are_local_to_each_call():
+    converter = Stl2Obj()
+    data = layers(5e-5)
+    simultaneous = Barrier(2, timeout=10)
+
+    def vertex_count(tolerance):
+        simultaneous.wait()
+        obj = converter.convert_bytes(data, "stl", "obj", weld_tolerance=tolerance)
+        return sum(line.startswith(b"v ") for line in obj.splitlines())
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(vertex_count, [0, 1e-4] * 10)) == [6, 3] * 10
+    assert converter.convert_bytes(data, "stl", "obj") == convert_bytes(data, "stl", "obj", weld_tolerance=1e-4)
+
+
+@pytest.mark.parametrize("tolerance", [None, 0, 3e-4])
+def test_obj_input_rejects_nondefault_welding(tolerance):
+    obj = (FIXTURES / "triangle.obj").read_bytes()
+    with pytest.raises(ValueError, match="weld_tolerance"):
+        convert_bytes(obj, "obj", "stl", weld_tolerance=tolerance)
+    assert convert_bytes(obj, "obj", "stl", weld_tolerance=1e-4) == convert_bytes(obj, "obj", "stl")
 
 
 @pytest.mark.parametrize(

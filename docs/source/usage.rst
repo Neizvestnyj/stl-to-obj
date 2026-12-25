@@ -12,7 +12,7 @@ Files
    convert("model.obj", "roundtrip.stl")
    stl_mode_converter("model.stl", "other.stl")
 
-.. py:function:: convert(src, dst, debug=False, callback=None, progress_callback=None)
+.. py:function:: convert(src, dst, debug=False, callback=None, progress_callback=None, *, weld_tolerance=1e-4)
 
    Convert STL to OBJ or OBJ to binary STL. File extensions are
    case-insensitive. Set ``debug=True`` to print a confirmation on success.
@@ -30,7 +30,7 @@ Both functions return ``None`` on success.
 In memory
 ---------
 
-.. py:function:: convert_bytes(data, src_format, dst_format)
+.. py:function:: convert_bytes(data, src_format, dst_format, *, weld_tolerance=1e-4)
 
    Convert between ``"stl"`` and ``"obj"``. Format names ignore case and
    omit the leading dot. The reader detects the STL encoding.
@@ -56,6 +56,28 @@ argument type raises ``TypeError``.
 All four functions are also methods on ``Stl2Obj``. The method
 ``Stl2Obj().convert()`` defaults to ``debug=True``. The module-level
 function is quiet by default.
+
+.. _vertex-welding:
+
+Vertex welding
+--------------
+
+When exporting STL to OBJ, :py:func:`convert` and :py:func:`convert_bytes`
+can reuse one OBJ index for several triangle corners. Pass
+``weld_tolerance`` by keyword to control which positions can share an index.
+
+* A positive number sets the maximum Euclidean distance in model units.
+  The default is ``0.0001``.
+* ``0`` merges only identical positions. Coordinates are rounded to float32
+  before comparison.
+* ``None`` gives every triangle three new indices, even at shared corners.
+
+If several vertices are in range, the converter may choose any of them.
+It keeps distinct corners of a triangle separate and skips merges that
+would reverse its winding or flatten it.
+
+Negative or nonfinite values raise ``ValueError``. Strings and booleans
+raise ``TypeError``. For OBJ to STL, leave the tolerance at its default.
 
 .. _callbacks-and-errors:
 
@@ -97,8 +119,13 @@ Command line
 .. code-block:: sh
 
    stl2obj model.stl model.obj
+   stl2obj model.stl exact.obj --weld-tolerance 0
+   stl2obj model.stl separate.obj --weld-tolerance off
    python -m stl2obj --mode AUTO model.stl other.stl
+
+For STL to OBJ, ``--weld-tolerance`` accepts a distance, ``0`` for exact
+matches or ``off`` to disable welding. Use ``--mode`` separately for STL
+encoding changes. The standalone C++ executable takes only two paths.
 
 The Python command exits quietly with status 0 on success. Errors go to
 stderr. Status 1 means conversion failed and 2 means invalid command usage.
-Only the Python command supports ``--mode``.

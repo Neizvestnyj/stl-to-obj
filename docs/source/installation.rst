@@ -44,5 +44,5 @@ Visual Studio puts the executable in a configuration subdirectory.
 
    .\build\native\Release\stl2obj.exe model.stl model.obj
 
-The standalone program takes two paths. To switch between ASCII and
-binary STL, use the :ref:`Python command <python-cli>`.
+The standalone program takes two paths. Use the :ref:`Python command <python-cli>`
+to change the welding tolerance or switch between ASCII and binary STL.

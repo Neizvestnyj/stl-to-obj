@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 
 namespace stl2obj {
@@ -16,6 +17,9 @@ struct ConversionResult {
 
 struct ConversionOptions {
     bool debug{false};
+    std::optional<double> weld_tolerance{1e-4};
+
+    void validate_welding(bool to_obj) const;
 };
 
 // Return zero to allow conversion to continue.
