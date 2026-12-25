@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mesh.h"
+
 #include <cstddef>
 #include <filesystem>
 #include <optional>
@@ -13,11 +15,18 @@ struct ConversionResult {
     int code;
     ConversionError error;
     std::string message;
+    MeshIssue issue{MeshIssue::none};
+};
+
+struct BytesResult {
+    ConversionResult status;
+    std::string data;
 };
 
 struct ConversionOptions {
     bool debug{false};
     std::optional<double> weld_tolerance{1e-4};
+    bool strict{false};
 
     void validate_welding(bool to_obj) const;
 };
@@ -63,6 +72,12 @@ std::string transcode_stl_bytes(const char* data, std::size_t length, const std:
 std::string transcode_stl_bytes_with_options(const char* data, std::size_t length,
                                              const std::string& mode,
                                              const ConversionOptions& options);
+
+BytesResult convert_bytes_result(const char* data, std::size_t length, bool from_obj,
+                                 const ConversionOptions& options);
+
+BytesResult transcode_stl_bytes_result(const char* data, std::size_t length,
+                                       const std::string& mode, const ConversionOptions& options);
 
 bool valid_path_pair(const std::string& source, const std::string& destination, bool transcode);
 

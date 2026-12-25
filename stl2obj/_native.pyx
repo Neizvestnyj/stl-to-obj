@@ -8,6 +8,13 @@ from os import fspath, stat
 from pathlib import Path
 from sys import exc_info
 
+from .exceptions import (
+    DegenerateFaceError,
+    EmptyMeshError,
+    InvalidMeshError,
+    UnsupportedFormatError,
+)
+
 
 cdef extern from "src/conversion.h" namespace "stl2obj":
     cdef enum class ConversionError:
@@ -17,13 +24,25 @@ cdef extern from "src/conversion.h" namespace "stl2obj":
         io
         cancelled
 
+    cdef enum class MeshIssue:
+        none
+        malformed
+        empty
+        degenerate
+
     cdef cppclass ConversionResult:
         int code
         ConversionError error
         string message
+        MeshIssue issue
+
+    cdef cppclass BytesResult:
+        ConversionResult status
+        string data
 
     cdef cppclass ConversionOptions:
         cpp_bool debug
+        cpp_bool strict
         optional[double] weld_tolerance
         void validate_welding(cpp_bool to_obj) except +
 
@@ -41,11 +60,11 @@ cdef extern from "src/conversion.h" namespace "stl2obj":
         ProgressCallback progress, void* context, const ConversionOptions& options,
     ) except + nogil
 
-    string convert_bytes_with_options(
+    BytesResult convert_bytes_result(
         const char* data, size_t length, cpp_bool from_obj, const ConversionOptions& options,
     ) except + nogil
 
-    string transcode_stl_bytes_with_options(
+    BytesResult transcode_stl_bytes_result(
         const char* data, size_t length, const string& mode, const ConversionOptions& options,
     ) except + nogil
 
@@ -127,9 +146,32 @@ cdef void _set_weld_tolerance(ConversionOptions& options, object value) except *
             raise ValueError("weld_tolerance must be finite") from None
 
 
+cdef cpp_bool _strict_flag(object value) except *:
+    if not isinstance(value, bool):
+        raise TypeError("strict must be a bool")
+    return value
+
+
+cdef void _check_result(const ConversionResult& result) except *:
+    if result.error == ConversionError.none:
+        return
+    message = result.message.decode("utf-8", "replace")
+    if result.error == ConversionError.format:
+        if result.issue == MeshIssue.empty:
+            raise EmptyMeshError(message)
+        if result.issue == MeshIssue.degenerate:
+            raise DegenerateFaceError(message)
+        raise InvalidMeshError(message)
+    if result.error == ConversionError.invalid_argument:
+        raise ValueError(message)
+    if result.error == ConversionError.io:
+        raise OSError(message)
+    raise RuntimeError(message)
+
+
 cdef void _run_conversion(
     object src, object dst, cpp_bool debug, object mode, object callback,
-    object progress_callback, object weld_tolerance=1e-4,
+    object progress_callback, object strict, object weld_tolerance=1e-4,
 ) except *:
     if callback is not None and not callable(callback):
         raise TypeError("callback must be callable")
@@ -154,6 +196,7 @@ cdef void _run_conversion(
 
     cdef ConversionOptions options
     options.debug = debug
+    options.strict = _strict_flag(strict)
     if not transcode:
         _set_weld_tolerance(options, weld_tolerance)
         # Reject invalid options before wiring up completion and progress callbacks.
@@ -189,29 +232,24 @@ cdef void _run_conversion(
         raise BaseException.with_traceback(state.error, state.traceback)
     if callback is not None:
         callback(result.code)
-    elif result.error != ConversionError.none:
-        message = result.message.decode("utf-8", "replace")
-        if result.error == ConversionError.format or result.error == ConversionError.invalid_argument:
-            raise ValueError(message)
-        if result.error == ConversionError.io:
-            raise OSError(message)
-        raise RuntimeError(message)
+    else:
+        _check_result(result)
 
 
 cdef class Stl2Obj:
-    def convert(self, src, dst, debug=True, callback=None, progress_callback=None, *, weld_tolerance=1e-4):
+    def convert(self, src, dst, debug=True, callback=None, progress_callback=None, *, weld_tolerance=1e-4, strict=False):
         """Convert an STL file to OBJ or an OBJ file to binary STL."""
-        _run_conversion(src, dst, bool(debug), None, callback, progress_callback, weld_tolerance)
+        _run_conversion(src, dst, bool(debug), None, callback, progress_callback, strict, weld_tolerance)
 
-    def stl_mode_converter(self, src, dst, mode="AUTO", callback=None, progress_callback=None):
+    def stl_mode_converter(self, src, dst, mode="AUTO", callback=None, progress_callback=None, *, strict=False):
         """Convert between ASCII and binary STL, using mode as the input format."""
         if not isinstance(mode, str):
             raise TypeError("mode must be a string")
         if "\0" in mode:
             raise ValueError("mode must contain no NUL characters")
-        _run_conversion(src, dst, False, mode, callback, progress_callback)
+        _run_conversion(src, dst, False, mode, callback, progress_callback, strict)
 
-    def convert_bytes(self, data, src_format, dst_format, *, weld_tolerance=1e-4):
+    def convert_bytes(self, data, src_format, dst_format, *, weld_tolerance=1e-4, strict=False):
         """Convert STL bytes to OBJ or OBJ bytes to binary STL."""
         if not isinstance(src_format, str) or not isinstance(dst_format, str):
             raise TypeError("src_format and dst_format must be strings")
@@ -219,19 +257,21 @@ cdef class Stl2Obj:
         destination = str.lower(dst_format)
         cdef cpp_bool from_obj = (source, destination) == ("obj", "stl")
         if not from_obj and (source, destination) != ("stl", "obj"):
-            raise ValueError("Expected STL to OBJ or OBJ to STL")
+            raise UnsupportedFormatError("Expected STL to OBJ or OBJ to STL")
 
         cdef bytes payload = _mesh_bytes(data)
         cdef const char* buffer = payload
         cdef size_t length = len(payload)
         cdef ConversionOptions options
-        cdef string result
+        cdef BytesResult result
+        options.strict = _strict_flag(strict)
         _set_weld_tolerance(options, weld_tolerance)
         with nogil:
-            result = convert_bytes_with_options(buffer, length, from_obj, options)
-        return <bytes>result
+            result = convert_bytes_result(buffer, length, from_obj, options)
+        _check_result(result.status)
+        return <bytes>result.data
 
-    def transcode_stl_bytes(self, data, mode="AUTO"):
+    def transcode_stl_bytes(self, data, mode="AUTO", *, strict=False):
         """Convert STL bytes to the opposite encoding, using mode as the input format."""
         if not isinstance(mode, str):
             raise TypeError("mode must be a string")
@@ -240,7 +280,9 @@ cdef class Stl2Obj:
         cdef const char* buffer = payload
         cdef size_t length = len(payload)
         cdef ConversionOptions options
-        cdef string result
+        cdef BytesResult result
+        options.strict = _strict_flag(strict)
         with nogil:
-            result = transcode_stl_bytes_with_options(buffer, length, cpp_mode, options)
-        return <bytes>result
+            result = transcode_stl_bytes_result(buffer, length, cpp_mode, options)
+        _check_result(result.status)
+        return <bytes>result.data
