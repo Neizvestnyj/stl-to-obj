@@ -102,6 +102,7 @@ void check_failures(const fs::path& fixtures) {
     std::ofstream("invalid.stl") << "solid bad\nfacet normal 0 0 1\n";
     const auto invalid = convert_file("invalid.stl", "existing.obj", false);
     check(invalid.error == ConversionError::format, "malformed STL did not fail");
+    check(invalid.issue == MeshIssue::malformed, "missing malformed issue");
     check(bytes("existing.obj") == "sentinel", "malformed STL replaced an existing file");
 
     const auto missing = convert_file("missing-source.obj", "existing.stl", false);
@@ -114,6 +115,28 @@ void check_failures(const fs::path& fixtures) {
     fs::create_hard_link("invalid.stl", "same-file.stl");
     const auto alias = transcode_stl_utf8("invalid.stl", "same-file.stl", "AUTO", nullptr, nullptr);
     check(alias.error == ConversionError::invalid_argument, "hard-linked destination was accepted");
+}
+
+void check_validation() {
+    ConversionOptions options;
+    options.strict = true;
+    std::ofstream("empty.obj") << "# empty";
+    const auto empty = convert_file("empty.obj", "empty.stl", options);
+    check(empty.code == -1 && empty.issue == MeshIssue::empty, "strict accepted empty OBJ");
+    const std::string binary(84, '\0');
+    const auto result = transcode_stl_bytes_result(binary.data(), binary.size(), "BIN", options);
+    check(result.status.issue == MeshIssue::empty && result.data.empty(),
+          "strict accepted empty STL");
+
+    const std::string face = "v 0 0 0\nv 1 0 0\nv 2 0 0\nf 1 2 3";
+    const auto invalid = convert_bytes_result(face.data(), face.size(), true, {});
+    check(invalid.status.issue == MeshIssue::degenerate, "lost degenerate issue");
+    try {
+        convert_bytes(face.data(), face.size(), true);
+        check(false, "string adapter accepted degenerate OBJ");
+    } catch (const std::invalid_argument& error) {
+        check(invalid.status.message == error.what(), "string adapter changed the error message");
+    }
 }
 
 void check_parallel(const fs::path& source) {
@@ -135,6 +158,7 @@ int main(int argc, char** argv) {
         check_default_options(fixtures / "triangle-ascii.stl");
         check_round_trips(fixtures);
         check_failures(fixtures);
+        check_validation();
         check_parallel(fixtures / "triangle-ascii.stl");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

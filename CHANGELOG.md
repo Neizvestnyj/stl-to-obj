@@ -6,6 +6,10 @@ Date each version by its latest included change. Version links show the correspo
 
 ## [Unreleased]
 
+### Added
+
+- Pass `strict=True` in Python or `--strict` in the Python CLI to reject empty meshes and zero-area triangles. Catch `InvalidMeshError` and `UnsupportedFormatError` separately or keep using `ValueError`.
+
 ## [1.3.0] - 2026-12-25
 
 ### Added

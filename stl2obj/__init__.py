@@ -4,8 +4,20 @@ from os import PathLike
 from typing import Literal
 
 from ._native import Stl2Obj
+from .exceptions import (
+    DegenerateFaceError,
+    EmptyMeshError,
+    InvalidMeshError,
+    Stl2ObjError,
+    UnsupportedFormatError,
+)
 
 __all__ = [
+    "DegenerateFaceError",
+    "EmptyMeshError",
+    "InvalidMeshError",
+    "Stl2ObjError",
+    "UnsupportedFormatError",
     "Stl2Obj",
     "__version__",
     "convert",
@@ -28,13 +40,22 @@ def convert(
     progress_callback: _Callback | None = None,
     *,
     weld_tolerance: float | None = 1e-4,
+    strict: bool = False,
 ) -> None:
     """Convert an STL file to OBJ or an OBJ file to binary STL.
 
     For OBJ output, weld_tolerance is an absolute distance in model units.
     Use zero for exact float32 positions or None to keep every corner.
     """
-    Stl2Obj().convert(src, dst, debug, callback, progress_callback, weld_tolerance=weld_tolerance)
+    Stl2Obj().convert(
+        src,
+        dst,
+        debug,
+        callback,
+        progress_callback,
+        weld_tolerance=weld_tolerance,
+        strict=strict,
+    )
 
 
 def stl_mode_converter(
@@ -43,9 +64,13 @@ def stl_mode_converter(
     mode: _StlMode = "AUTO",
     callback: _Callback | None = None,
     progress_callback: _Callback | None = None,
+    *,
+    strict: bool = False,
 ) -> None:
     """Convert between ASCII and binary STL, using mode as the input format."""
-    Stl2Obj().stl_mode_converter(src, dst, mode, callback, progress_callback)
+    Stl2Obj().stl_mode_converter(
+        src, dst, mode, callback, progress_callback, strict=strict
+    )
 
 
 def convert_bytes(
@@ -54,14 +79,19 @@ def convert_bytes(
     dst_format: str,
     *,
     weld_tolerance: float | None = 1e-4,
+    strict: bool = False,
 ) -> bytes:
     """Convert STL bytes to OBJ or OBJ bytes to binary STL.
 
     For OBJ output, weld_tolerance has the same meaning as in convert.
     """
-    return Stl2Obj().convert_bytes(data, src_format, dst_format, weld_tolerance=weld_tolerance)
+    return Stl2Obj().convert_bytes(
+        data, src_format, dst_format, weld_tolerance=weld_tolerance, strict=strict
+    )
 
 
-def transcode_stl_bytes(data: bytes | memoryview, mode: _StlMode = "AUTO") -> bytes:
+def transcode_stl_bytes(
+    data: bytes | memoryview, mode: _StlMode = "AUTO", *, strict: bool = False
+) -> bytes:
     """Convert STL bytes to the opposite encoding, using mode as the input format."""
-    return Stl2Obj().transcode_stl_bytes(data, mode)
+    return Stl2Obj().transcode_stl_bytes(data, mode, strict=strict)

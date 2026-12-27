@@ -12,12 +12,12 @@ Files
    convert("model.obj", "roundtrip.stl")
    stl_mode_converter("model.stl", "other.stl")
 
-.. py:function:: convert(src, dst, debug=False, callback=None, progress_callback=None, *, weld_tolerance=1e-4)
+.. py:function:: convert(src, dst, debug=False, callback=None, progress_callback=None, *, weld_tolerance=1e-4, strict=False)
 
    Convert STL to OBJ or OBJ to binary STL. File extensions are
    case-insensitive. Set ``debug=True`` to print a confirmation on success.
 
-.. py:function:: stl_mode_converter(src, dst, mode="AUTO", callback=None, progress_callback=None)
+.. py:function:: stl_mode_converter(src, dst, mode="AUTO", callback=None, progress_callback=None, *, strict=False)
 
    Switch between ASCII and binary STL. ``mode`` describes the **input**.
    For example, ``mode="ASCII"`` reads ASCII STL and writes binary STL.
@@ -30,19 +30,19 @@ Both functions return ``None`` on success.
 In memory
 ---------
 
-.. py:function:: convert_bytes(data, src_format, dst_format, *, weld_tolerance=1e-4)
+.. py:function:: convert_bytes(data, src_format, dst_format, *, weld_tolerance=1e-4, strict=False)
 
    Convert between ``"stl"`` and ``"obj"``. Format names ignore case and
    omit the leading dot. The reader detects the STL encoding.
 
-.. py:function:: transcode_stl_bytes(data, mode="AUTO")
+.. py:function:: transcode_stl_bytes(data, mode="AUTO", *, strict=False)
 
    Switch STL encodings using the same input modes as :py:func:`stl_mode_converter`.
 
 Both functions take ``bytes`` or a ``memoryview`` and return ``bytes``.
 A memoryview is copied in logical order, including for strided slices.
-An invalid mesh, format pair or mode raises ``ValueError``. A wrong
-argument type raises ``TypeError``.
+An invalid STL mode raises ``ValueError``. A wrong argument type raises
+``TypeError``.
 
 .. code-block:: python
 
@@ -56,6 +56,20 @@ argument type raises ``TypeError``.
 All four functions are also methods on ``Stl2Obj``. The method
 ``Stl2Obj().convert()`` defaults to ``debug=True``. The module-level
 function is quiet by default.
+
+.. _strict-mode:
+
+Strict mode
+-----------
+
+Pass ``strict=True`` to any of the four functions or methods to reject
+meshes with no triangles and triangles with zero area. The converter
+checks vertex positions before welding. A zero normal in an STL file
+is fine if the vertices form a triangle.
+
+By default, an OBJ with only points or lines produces an empty STL.
+The OBJ reader rejects collinear triangle vertices in either mode.
+Strict mode does not check whether a mesh is watertight or printable.
 
 .. _vertex-welding:
 
@@ -84,9 +98,17 @@ raise ``TypeError``. For OBJ to STL, leave the tolerance at its default.
 Callbacks and errors
 --------------------
 
-By default, file conversions raise ``ValueError`` for malformed input and
-``OSError`` for file errors. If you pass ``callback``, the converter
-reports the outcome once by calling ``callback(code)`` instead.
+Import these exceptions from ``stl2obj`` for both file and in-memory conversions.
+
+* ``InvalidMeshError`` covers malformed meshes. Its subclasses include
+  ``EmptyMeshError`` for a mesh with no triangles in strict mode and
+  ``DegenerateFaceError`` for a face with zero area or collapsed edges.
+* ``UnsupportedFormatError`` means :py:func:`convert_bytes` received an
+  unsupported format pair.
+
+All four errors inherit from ``Stl2ObjError`` and ``ValueError``. File errors
+raise ``OSError``. If you pass a completion callback, the converter reports
+the outcome once by calling ``callback(code)`` instead.
 
 ========  ==================================
 Code      Meaning
@@ -121,8 +143,10 @@ Command line
    stl2obj model.stl model.obj
    stl2obj model.stl exact.obj --weld-tolerance 0
    stl2obj model.stl separate.obj --weld-tolerance off
+   stl2obj model.obj model.stl --strict
    python -m stl2obj --mode AUTO model.stl other.stl
 
+Use ``--strict`` for :ref:`strict-mode` in any conversion.
 For STL to OBJ, ``--weld-tolerance`` accepts a distance, ``0`` for exact
 matches or ``off`` to disable welding. Use ``--mode`` separately for STL
 encoding changes. The standalone C++ executable takes only two paths.

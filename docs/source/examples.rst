@@ -19,7 +19,7 @@ in order around its edge.
    v 0 4 0
    f 1 2 3 4 5 6
    """
-   stl = convert_bytes(obj, "obj", "stl")
+   stl = convert_bytes(obj, "obj", "stl", strict=True)
    assert int.from_bytes(stl[80:84], "little") == 4
 
 .. image:: _static/obj-triangulation.png
@@ -27,7 +27,8 @@ in order around its edge.
 
 The numbers refer to the OBJ vertices. Each STL triangle stores the
 coordinates of its three corners. You can read the triangle count from
-the four bytes after the 80-byte binary STL header.
+the four bytes after the 80-byte binary STL header. Remove the ``f`` line
+and :ref:`strict-mode` raises ``EmptyMeshError`` instead.
 
 Choose which vertices to share
 ------------------------------

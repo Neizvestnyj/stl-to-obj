@@ -1,30 +1,26 @@
 Processing uploads and batches
 ==============================
 
-Check the result
-----------------
+Reject empty uploads
+--------------------
 
-An OBJ containing only points or lines produces a valid binary STL with
-zero triangles. If your application needs faces, check the triangle count
-before accepting the result.
+An OBJ can contain points and lines without any faces. If your application
+needs a surface, use :ref:`strict-mode` and catch ``EmptyMeshError`` first.
 
 .. code-block:: python
 
    from pathlib import Path
-   from stl2obj import convert_bytes
-
-   def read_model(path):
-       stl = convert_bytes(Path(path).read_bytes(), "obj", "stl")
-       if int.from_bytes(stl[80:84], "little") == 0:
-           raise ValueError("The OBJ has no faces")
-       return stl
+   from stl2obj import EmptyMeshError, InvalidMeshError, convert_bytes
 
    try:
-       model = read_model("model.obj")
+       data = Path("model.obj").read_bytes()
+       model = convert_bytes(data, "obj", "stl", strict=True)
+   except EmptyMeshError:
+       print("The OBJ has no faces")
+   except InvalidMeshError as error:
+       print(f"Cannot use this model: {error}")
    except OSError as error:
        print(f"Could not read the file: {error}")
-   except ValueError as error:
-       print(f"Cannot use this model: {error}")
 
 Small gaps and lost metadata
 ----------------------------

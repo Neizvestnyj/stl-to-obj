@@ -13,9 +13,9 @@ Where to find the code
    It releases the GIL during conversion and reacquires it for Python callbacks.
 
 ``stl2obj/src/conversion.cpp``
-   Chooses the reader and writer. File and byte conversions use the same
-   document model, ``ConversionOptions`` and writer selection. Python and
-   the standalone executable use the same rules for path extensions.
+   Chooses the reader and writer. Files and byte buffers share the same
+   conversion options and :ref:`strict-mode` checks. The converter validates
+   the mesh before opening a temporary output file.
 
 ``stl2obj/src/mesh.h``
    Defines ``MeshDocument`` with a triangle mesh and a display name.

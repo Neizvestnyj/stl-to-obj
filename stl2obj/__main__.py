@@ -27,6 +27,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("src", help="source mesh path")
     parser.add_argument("dst", help="destination mesh path")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="reject empty meshes and zero-area triangles",
+    )
     options = parser.add_mutually_exclusive_group()
     options.add_argument(
         "--mode",
@@ -46,9 +51,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         if args.mode is None:
-            convert(args.src, args.dst, weld_tolerance=args.weld_tolerance)
+            convert(
+                args.src,
+                args.dst,
+                weld_tolerance=args.weld_tolerance,
+                strict=args.strict,
+            )
         else:
-            stl_mode_converter(args.src, args.dst, args.mode)
+            stl_mode_converter(args.src, args.dst, args.mode, strict=args.strict)
     except (OSError, RuntimeError, TypeError, ValueError) as error:
         print(f"{parser.prog}: {error}", file=sys.stderr)
         return 1
