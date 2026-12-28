@@ -1,26 +1,39 @@
 Processing uploads and batches
 ==============================
 
-Reject empty uploads
---------------------
+Check uploaded models
+---------------------
 
-An OBJ can contain points and lines without any faces. If your application
-needs a surface, use :ref:`strict-mode` and catch ``EmptyMeshError`` first.
+An OBJ can contain points and lines without any faces. Use :ref:`strict-mode`
+to reject those files. This example also limits each upload to 10 MiB,
+100,000 triangles and 256 corners per face.
 
 .. code-block:: python
 
-   from pathlib import Path
-   from stl2obj import EmptyMeshError, InvalidMeshError, convert_bytes
+   from stl2obj import (
+       ConversionLimits, EmptyMeshError, InvalidMeshError, ResourceLimitError, convert,
+   )
+
+   limits = ConversionLimits(
+       max_input_bytes=10 * 1024 * 1024,
+       max_triangles=100_000,
+       max_face_vertices=256,
+   )
 
    try:
-       data = Path("model.obj").read_bytes()
-       model = convert_bytes(data, "obj", "stl", strict=True)
+       convert("model.obj", "model.stl", strict=True, limits=limits)
+   except ResourceLimitError as error:
+       print(f"{error.limit} exceeded ({error.observed} > {error.maximum})")
    except EmptyMeshError:
        print("The OBJ has no faces")
    except InvalidMeshError as error:
        print(f"Cannot use this model: {error}")
    except OSError as error:
-       print(f"Could not read the file: {error}")
+       print(f"File error: {error}")
+
+Pass the path directly so the converter can check the file size before
+loading the mesh. If you already have the data in memory, ``convert_bytes``
+accepts the same :ref:`conversion-limits`.
 
 Small gaps and lost metadata
 ----------------------------
@@ -39,8 +52,9 @@ Run conversions in parallel
 
 Each conversion holds the mesh in memory, even when you pass file paths.
 STL to OBJ also builds a table of vertices. The bytes API keeps the input
-and output in memory too. Set upload limits in your application and measure
-peak memory on your largest models before choosing a worker count.
+and output in memory too. Conversion limits do not guarantee a ceiling on
+peak memory use. Measure it on your largest models before choosing a worker
+count.
 
 Give each job its own destination. Calling ``result()`` on each future
 brings conversion errors back to the calling thread.

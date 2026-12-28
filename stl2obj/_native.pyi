@@ -2,6 +2,8 @@ from collections.abc import Callable
 from os import PathLike
 from typing import Literal
 
+from .types import ConversionLimits
+
 _Path = str | PathLike[str]
 _Callback = Callable[[int], object]
 _StlMode = Literal["AUTO", "ASCII", "BIN"]
@@ -17,6 +19,7 @@ class Stl2Obj:
         *,
         weld_tolerance: float | None = 1e-4,
         strict: bool = False,
+        limits: ConversionLimits | None = None,
     ) -> None: ...
     def stl_mode_converter(
         self,
@@ -27,6 +30,7 @@ class Stl2Obj:
         progress_callback: _Callback | None = None,
         *,
         strict: bool = False,
+        limits: ConversionLimits | None = None,
     ) -> None: ...
     def convert_bytes(
         self,
@@ -36,7 +40,13 @@ class Stl2Obj:
         *,
         weld_tolerance: float | None = 1e-4,
         strict: bool = False,
+        limits: ConversionLimits | None = None,
     ) -> bytes: ...
     def transcode_stl_bytes(
-        self, data: bytes | memoryview, mode: _StlMode = "AUTO", *, strict: bool = False
+        self,
+        data: bytes | memoryview,
+        mode: _StlMode = "AUTO",
+        *,
+        strict: bool = False,
+        limits: ConversionLimits | None = None,
     ) -> bytes: ...

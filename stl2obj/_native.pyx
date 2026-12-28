@@ -1,5 +1,7 @@
 # cython: language_level=3
 
+from cpython.bytes cimport PyBytes_AS_STRING, PyBytes_FromStringAndSize, PyBytes_GET_SIZE
+from libc.stdint cimport uint64_t
 from libcpp cimport bool as cpp_bool
 from libcpp.optional cimport optional
 from libcpp.string cimport string
@@ -12,8 +14,10 @@ from .exceptions import (
     DegenerateFaceError,
     EmptyMeshError,
     InvalidMeshError,
+    ResourceLimitError,
     UnsupportedFormatError,
 )
+from .types import ConversionLimits as PyConversionLimits
 
 
 cdef extern from "src/conversion.h" namespace "stl2obj":
@@ -29,21 +33,35 @@ cdef extern from "src/conversion.h" namespace "stl2obj":
         malformed
         empty
         degenerate
+        limit
+
+    cdef cppclass LimitViolation:
+        string limit
+        uint64_t maximum
+        uint64_t observed
 
     cdef cppclass ConversionResult:
         int code
         ConversionError error
         string message
         MeshIssue issue
+        LimitViolation violation
 
     cdef cppclass BytesResult:
         ConversionResult status
         string data
 
+    cdef cppclass ConversionLimits:
+        optional[uint64_t] max_input_bytes
+        optional[uint64_t] max_vertices
+        optional[uint64_t] max_triangles
+        optional[uint64_t] max_face_vertices
+
     cdef cppclass ConversionOptions:
         cpp_bool debug
         cpp_bool strict
         optional[double] weld_tolerance
+        ConversionLimits limits
         void validate_welding(cpp_bool to_obj) except +
 
     ctypedef int (*ProgressCallback)(int, void*) noexcept
@@ -126,12 +144,36 @@ cdef bytes _preflight_filename(object path):
     return path.name.replace(":", "_").encode("utf-8", "replace")
 
 
-cdef bytes _mesh_bytes(object data):
+cdef void _set_limits(ConversionOptions& options, object limits) except *:
+    if limits is None:
+        return
+    if not isinstance(limits, PyConversionLimits):
+        raise TypeError("limits must be ConversionLimits or None")
+    if limits.max_input_bytes is not None:
+        options.limits.max_input_bytes = optional[uint64_t](<uint64_t>limits.max_input_bytes)
+    if limits.max_vertices is not None:
+        options.limits.max_vertices = optional[uint64_t](<uint64_t>limits.max_vertices)
+    if limits.max_triangles is not None:
+        options.limits.max_triangles = optional[uint64_t](<uint64_t>limits.max_triangles)
+    if limits.max_face_vertices is not None:
+        options.limits.max_face_vertices = optional[uint64_t](<uint64_t>limits.max_face_vertices)
+
+
+cdef bytes _mesh_bytes(object data, const ConversionLimits& limits):
+    cdef uint64_t size
     if isinstance(data, bytes):
+        size = PyBytes_GET_SIZE(data)
+    elif isinstance(data, memoryview):
+        size = data.nbytes
+    else:
+        raise TypeError("data must be bytes or memoryview")
+    if limits.max_input_bytes.has_value() and size > limits.max_input_bytes.value():
+        raise ResourceLimitError("max_input_bytes", limits.max_input_bytes.value(), size)
+    if type(data) is bytes:
         return data
-    if isinstance(data, memoryview):
-        return data.tobytes()
-    raise TypeError("data must be bytes or memoryview")
+    if isinstance(data, bytes):
+        return PyBytes_FromStringAndSize(PyBytes_AS_STRING(data), PyBytes_GET_SIZE(data))
+    return data.tobytes()
 
 
 cdef void _set_weld_tolerance(ConversionOptions& options, object value) except *:
@@ -157,6 +199,11 @@ cdef void _check_result(const ConversionResult& result) except *:
         return
     message = result.message.decode("utf-8", "replace")
     if result.error == ConversionError.format:
+        if result.issue == MeshIssue.limit:
+            raise ResourceLimitError(
+                result.violation.limit.decode("ascii"),
+                result.violation.maximum, result.violation.observed, message,
+            )
         if result.issue == MeshIssue.empty:
             raise EmptyMeshError(message)
         if result.issue == MeshIssue.degenerate:
@@ -171,7 +218,7 @@ cdef void _check_result(const ConversionResult& result) except *:
 
 cdef void _run_conversion(
     object src, object dst, cpp_bool debug, object mode, object callback,
-    object progress_callback, object strict, object weld_tolerance=1e-4,
+    object progress_callback, object strict, object limits, object weld_tolerance=1e-4,
 ) except *:
     if callback is not None and not callable(callback):
         raise TypeError("callback must be callable")
@@ -197,6 +244,7 @@ cdef void _run_conversion(
     cdef ConversionOptions options
     options.debug = debug
     options.strict = _strict_flag(strict)
+    _set_limits(options, limits)
     if not transcode:
         _set_weld_tolerance(options, weld_tolerance)
         # Reject invalid options before wiring up completion and progress callbacks.
@@ -237,19 +285,19 @@ cdef void _run_conversion(
 
 
 cdef class Stl2Obj:
-    def convert(self, src, dst, debug=True, callback=None, progress_callback=None, *, weld_tolerance=1e-4, strict=False):
+    def convert(self, src, dst, debug=True, callback=None, progress_callback=None, *, weld_tolerance=1e-4, strict=False, limits=None):
         """Convert an STL file to OBJ or an OBJ file to binary STL."""
-        _run_conversion(src, dst, bool(debug), None, callback, progress_callback, strict, weld_tolerance)
+        _run_conversion(src, dst, bool(debug), None, callback, progress_callback, strict, limits, weld_tolerance)
 
-    def stl_mode_converter(self, src, dst, mode="AUTO", callback=None, progress_callback=None, *, strict=False):
+    def stl_mode_converter(self, src, dst, mode="AUTO", callback=None, progress_callback=None, *, strict=False, limits=None):
         """Convert between ASCII and binary STL, using mode as the input format."""
         if not isinstance(mode, str):
             raise TypeError("mode must be a string")
         if "\0" in mode:
             raise ValueError("mode must contain no NUL characters")
-        _run_conversion(src, dst, False, mode, callback, progress_callback, strict)
+        _run_conversion(src, dst, False, mode, callback, progress_callback, strict, limits)
 
-    def convert_bytes(self, data, src_format, dst_format, *, weld_tolerance=1e-4, strict=False):
+    def convert_bytes(self, data, src_format, dst_format, *, weld_tolerance=1e-4, strict=False, limits=None):
         """Convert STL bytes to OBJ or OBJ bytes to binary STL."""
         if not isinstance(src_format, str) or not isinstance(dst_format, str):
             raise TypeError("src_format and dst_format must be strings")
@@ -259,10 +307,11 @@ cdef class Stl2Obj:
         if not from_obj and (source, destination) != ("stl", "obj"):
             raise UnsupportedFormatError("Expected STL to OBJ or OBJ to STL")
 
-        cdef bytes payload = _mesh_bytes(data)
+        cdef ConversionOptions options
+        _set_limits(options, limits)
+        cdef bytes payload = _mesh_bytes(data, options.limits)
         cdef const char* buffer = payload
         cdef size_t length = len(payload)
-        cdef ConversionOptions options
         cdef BytesResult result
         options.strict = _strict_flag(strict)
         _set_weld_tolerance(options, weld_tolerance)
@@ -271,15 +320,16 @@ cdef class Stl2Obj:
         _check_result(result.status)
         return <bytes>result.data
 
-    def transcode_stl_bytes(self, data, mode="AUTO", *, strict=False):
+    def transcode_stl_bytes(self, data, mode="AUTO", *, strict=False, limits=None):
         """Convert STL bytes to the opposite encoding, using mode as the input format."""
         if not isinstance(mode, str):
             raise TypeError("mode must be a string")
         cdef string cpp_mode = str.encode(mode, "utf-8")
-        cdef bytes payload = _mesh_bytes(data)
+        cdef ConversionOptions options
+        _set_limits(options, limits)
+        cdef bytes payload = _mesh_bytes(data, options.limits)
         cdef const char* buffer = payload
         cdef size_t length = len(payload)
-        cdef ConversionOptions options
         cdef BytesResult result
         options.strict = _strict_flag(strict)
         with nogil:

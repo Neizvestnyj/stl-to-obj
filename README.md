@@ -62,6 +62,7 @@ STL stores triangles, so this six-sided OBJ face becomes four triangles.
 | OBJ to STL | Accepts simple planar polygons and negative indices. Writes binary STL with normals computed from vertex order. Drops OBJ normals, textures, materials and groups. |
 | STL to STL | Keeps facet normals. Use `AUTO` to detect the input encoding or specify `ASCII` or `BIN`. |
 | All conversions | Pass `strict=True` in Python or `--strict` in the Python CLI to reject empty meshes and triangles with zero area. |
+| Python API | Set [conversion limits](https://stl-to-obj.readthedocs.io/en/latest/usage.html#conversion-limits) on input size, vertices, triangles or vertices per OBJ face. |
 
 By default, OBJ export can merge vertices within 0.0001 model units.
 To preserve smaller gaps, pass `weld_tolerance=0` to `convert` or `convert_bytes`.

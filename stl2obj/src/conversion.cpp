@@ -117,20 +117,20 @@ StlFormat input_format(std::string_view mode) {
     throw std::invalid_argument("STL input mode must be AUTO, ASCII, or BIN");
 }
 
-ReadResult read_document(std::istream& input, Direction direction, StlFormat format, bool strict,
-                         const Progress& progress = {}) {
+ReadResult read_document(std::istream& input, Direction direction, StlFormat format,
+                         const ConversionOptions& options, const Progress& progress = {}) {
     ReadResult result;
     if (direction == Direction::obj_to_stl) {
-        result.mesh = {read_obj(input, progress), "stl2obj"};
+        result.mesh = {read_obj(input, progress, options.limits), "stl2obj"};
     } else {
-        auto document = read_stl(input, format, progress);
+        auto document = read_stl(input, format, progress, options.limits);
         result = {std::move(document.mesh), document.format};
     }
-    if (strict && result.mesh.triangles.empty()) {
+    if (options.strict && result.mesh.triangles.empty()) {
         throw FormatError("Mesh contains no triangles", MeshIssue::empty);
     }
     // OBJ triangulation already rejects zero-area faces in both modes.
-    if (strict && direction != Direction::obj_to_stl) {
+    if (options.strict && direction != Direction::obj_to_stl) {
         for (const auto& triangle : result.mesh.triangles) {
             const auto& [a, b, c] = triangle.vertices;
             if (geometry::triangle_normal(a, b, c) == geometry::Vector{}) {
@@ -197,7 +197,7 @@ ConversionResult run(const fs::path& source, const fs::path& destination,
         input.exceptions(std::ios::badbit);
         ProgressReporter progress(callback, context);
         const auto document =
-            read_document(input, *direction, format, options.strict, progress.for_reading());
+            read_document(input, *direction, format, options, progress.for_reading());
         write_output(output_path, [&](std::ostream& output) {
             write_document(output, document, *direction, options);
             progress.finish();
@@ -205,7 +205,7 @@ ConversionResult run(const fs::path& source, const fs::path& destination,
     } catch (const Cancelled&) {
         return {failure_code, ConversionError::cancelled, "Conversion cancelled by progress callback"};
     } catch (const FormatError& error) {
-        return {failure_code, ConversionError::format, error.what(), error.issue};
+        return {failure_code, ConversionError::format, error.what(), error.issue, error.violation};
     } catch (const std::invalid_argument& error) {
         return {failure_code, ConversionError::invalid_argument, error.what()};
     } catch (const std::system_error& error) {
@@ -219,9 +219,10 @@ BytesResult run_bytes(const char* data, std::size_t length, Direction direction,
                       const ConversionOptions& options) {
     try {
         options.validate_welding(direction == Direction::stl_to_obj);
+        options.limits.check_input(length);
         std::istringstream input(std::string(data, length), std::ios::binary);
         input.exceptions(std::ios::badbit);
-        const auto document = read_document(input, direction, format, options.strict);
+        const auto document = read_document(input, direction, format, options);
         std::ostringstream output(std::ios::binary);
         output.exceptions(std::ios::badbit | std::ios::failbit);
         write_document(output, document, direction, options);
@@ -230,7 +231,7 @@ BytesResult run_bytes(const char* data, std::size_t length, Direction direction,
         return {{0, ConversionError::none, {}}, std::move(result)};
     } catch (const FormatError& error) {
         const int code = direction == Direction::obj_to_stl ? -1 : 1;
-        return {{code, ConversionError::format, error.what(), error.issue}, {}};
+        return {{code, ConversionError::format, error.what(), error.issue, error.violation}, {}};
     }
 }
 

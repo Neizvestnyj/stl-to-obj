@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mesh.h"
+#include "conversion_limits.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -16,6 +16,7 @@ struct ConversionResult {
     ConversionError error;
     std::string message;
     MeshIssue issue{MeshIssue::none};
+    LimitViolation violation{};
 };
 
 struct BytesResult {
@@ -27,6 +28,7 @@ struct ConversionOptions {
     bool debug{false};
     std::optional<double> weld_tolerance{1e-4};
     bool strict{false};
+    ConversionLimits limits{};
 
     void validate_welding(bool to_obj) const;
 };

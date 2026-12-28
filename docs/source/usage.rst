@@ -12,12 +12,12 @@ Files
    convert("model.obj", "roundtrip.stl")
    stl_mode_converter("model.stl", "other.stl")
 
-.. py:function:: convert(src, dst, debug=False, callback=None, progress_callback=None, *, weld_tolerance=1e-4, strict=False)
+.. py:function:: convert(src, dst, debug=False, callback=None, progress_callback=None, *, weld_tolerance=1e-4, strict=False, limits=None)
 
    Convert STL to OBJ or OBJ to binary STL. File extensions are
    case-insensitive. Set ``debug=True`` to print a confirmation on success.
 
-.. py:function:: stl_mode_converter(src, dst, mode="AUTO", callback=None, progress_callback=None, *, strict=False)
+.. py:function:: stl_mode_converter(src, dst, mode="AUTO", callback=None, progress_callback=None, *, strict=False, limits=None)
 
    Switch between ASCII and binary STL. ``mode`` describes the **input**.
    For example, ``mode="ASCII"`` reads ASCII STL and writes binary STL.
@@ -30,12 +30,12 @@ Both functions return ``None`` on success.
 In memory
 ---------
 
-.. py:function:: convert_bytes(data, src_format, dst_format, *, weld_tolerance=1e-4, strict=False)
+.. py:function:: convert_bytes(data, src_format, dst_format, *, weld_tolerance=1e-4, strict=False, limits=None)
 
    Convert between ``"stl"`` and ``"obj"``. Format names ignore case and
    omit the leading dot. The reader detects the STL encoding.
 
-.. py:function:: transcode_stl_bytes(data, mode="AUTO", *, strict=False)
+.. py:function:: transcode_stl_bytes(data, mode="AUTO", *, strict=False, limits=None)
 
    Switch STL encodings using the same input modes as :py:func:`stl_mode_converter`.
 
@@ -71,6 +71,32 @@ By default, an OBJ with only points or lines produces an empty STL.
 The OBJ reader rejects collinear triangle vertices in either mode.
 Strict mode does not check whether a mesh is watertight or printable.
 
+.. _conversion-limits:
+
+Conversion limits
+-----------------
+
+Pass ``limits=ConversionLimits(...)`` to any of the four Python functions or
+methods. Limits apply to one conversion and work independently of ``strict``.
+You can reuse the same immutable settings across calls.
+
+.. py:class:: ConversionLimits(max_input_bytes=None, max_vertices=None, max_triangles=None, max_face_vertices=None)
+
+   * ``max_input_bytes`` counts bytes in the file or buffer. For a
+     ``memoryview``, the converter checks ``nbytes`` before copying the data.
+   * ``max_vertices`` counts all OBJ ``v`` records, including unused vertices.
+     For STL it counts three corners per facet before welding.
+   * ``max_triangles`` counts STL facets or the triangles produced by OBJ
+     faces. A quadrilateral counts as two triangles.
+   * ``max_face_vertices`` limits the number of corners in a single OBJ
+     face. It has no effect on STL input.
+
+   Each maximum is inclusive. ``None`` leaves the count unrestricted and
+   ``0`` allows none. Integers outside the range ``0`` to ``2**64 - 1`` raise
+   ``ValueError``. Booleans and non-integers raise ``TypeError``.
+
+See :doc:`production` for an example of handling oversized uploads.
+
 .. _vertex-welding:
 
 Vertex welding
@@ -105,8 +131,11 @@ Import these exceptions from ``stl2obj`` for both file and in-memory conversions
   ``DegenerateFaceError`` for a face with zero area or collapsed edges.
 * ``UnsupportedFormatError`` means :py:func:`convert_bytes` received an
   unsupported format pair.
+* ``ResourceLimitError`` identifies the exceeded setting in ``limit``.
+  ``maximum`` is the configured bound and ``observed`` is the count that
+  triggered the error. Conversion can stop before reading the entire mesh.
 
-All four errors inherit from ``Stl2ObjError`` and ``ValueError``. File errors
+These errors inherit from ``Stl2ObjError`` and ``ValueError``. File errors
 raise ``OSError``. If you pass a completion callback, the converter reports
 the outcome once by calling ``callback(code)`` instead.
 

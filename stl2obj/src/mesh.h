@@ -27,14 +27,22 @@ struct MeshDocument {
 
 using Progress = std::function<void(std::size_t done, std::size_t total)>;
 
-enum class MeshIssue { none, malformed, empty, degenerate };
+enum class MeshIssue { none, malformed, empty, degenerate, limit };
+
+struct LimitViolation {
+    std::string limit;
+    std::uint64_t maximum{};
+    std::uint64_t observed{};
+};
 
 class FormatError : public std::runtime_error {
 public:
-    explicit FormatError(const std::string& message, MeshIssue issue = MeshIssue::malformed)
-        : std::runtime_error(message), issue(issue) {}
+    explicit FormatError(const std::string& message, MeshIssue issue = MeshIssue::malformed,
+                         const LimitViolation& violation = {})
+        : std::runtime_error(message), issue(issue), violation(violation) {}
 
     MeshIssue issue;
+    LimitViolation violation;
 };
 
 } // namespace stl2obj
