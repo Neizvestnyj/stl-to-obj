@@ -161,24 +161,32 @@ def test_file_and_bytes_failures(tmp_path, data, src, dst, code, name):
 
 
 @pytest.mark.parametrize(
-    "data,src,dst", [(OBJ, "obj", "stl"), (ASCII, "stl", "obj"), (BINARY, "stl", "obj")]
+    "data,src,dst,append_at",
+    [
+        (OBJ, "obj", "stl", 1),
+        (ASCII, "stl", "obj", 1),
+        (BINARY, "stl", "obj", 1),
+        # At the last read progress update, the reader has already seen EOF.
+        (OBJ.rstrip(b"\r\n"), "obj", "stl", 90),
+        (ASCII, "stl", "obj", 90),
+    ],
 )
-def test_file_grows_after_initial_check(tmp_path, data, src, dst):
+def test_file_grows_after_initial_check(tmp_path, data, src, dst, append_at):
     source = tmp_path / f"source.{src}"
     output = tmp_path / f"output.{dst}"
     source.write_bytes(data)
     progress = []
 
     def append_line(step):
-        if not progress:
+        progress.append(step)
+        if len(progress) == append_at:
             with source.open("ab") as stream:
                 stream.write(b" " * 20000)
-        progress.append(step)
 
     limits = ConversionLimits(max_input_bytes=len(data))
     with pytest.raises(ResourceLimitError, match="max_input_bytes"):
         convert(source, output, limits=limits, progress_callback=append_line)
-    assert progress
+    assert source.stat().st_size == len(data) + 20000
     assert set(tmp_path.iterdir()) == {source}
 
 

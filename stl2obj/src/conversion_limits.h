@@ -94,11 +94,23 @@ auto read_text(std::istream& input, const ConversionLimits& limits, Parser parse
         char buffer_[8192];
     };
 
-    BoundedBuffer buffer(*input.rdbuf(), limits, *limits.max_input_bytes);
+    auto& source = *input.rdbuf();
+    const auto start = source.pubseekoff(0, std::ios::cur, std::ios::in);
+    BoundedBuffer buffer(source, limits, *limits.max_input_bytes);
     std::istream bounded(&buffer);
     bounded.imbue(input.getloc());
     bounded.exceptions(std::ios::badbit);
-    return parse(bounded);
+    auto result = parse(bounded);
+
+    // Buffered reads can report EOF even after a progress callback appends data.
+    // Recheck seekable inputs relative to the original read position.
+    if (start != std::streampos(-1)) {
+        const auto end = source.pubseekoff(0, std::ios::end, std::ios::in);
+        if (end > start) {
+            limits.check_input(static_cast<std::uint64_t>(end - start));
+        }
+    }
+    return result;
 }
 
 } // namespace stl2obj
