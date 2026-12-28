@@ -8,6 +8,7 @@
 #include <future>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -139,6 +140,27 @@ void check_validation() {
     }
 }
 
+void check_limits(const fs::path& source) {
+    ConversionOptions options;
+    const auto data = bytes(source);
+    options.limits.max_input_bytes = data.size() - 1;
+    std::ofstream("limited.obj") << "sentinel";
+    const auto file = convert_file(source, "limited.obj", options);
+    const auto memory = convert_bytes_result(data.data(), data.size(), false, options);
+    check(file.issue == MeshIssue::limit && memory.status.issue == file.issue &&
+              file.message == memory.status.message && file.violation.observed == data.size(),
+          "file and byte limits differ");
+    check(memory.data.empty() && bytes("limited.obj") == "sentinel", "limit published output");
+
+    options.limits.max_triangles = std::numeric_limits<std::uint64_t>::max();
+    try {
+        options.limits.check_triangles(*options.limits.max_triangles - 1, 2);
+        check(false, "triangle counter wrapped");
+    } catch (const FormatError& error) {
+        check(error.issue == MeshIssue::limit, "counter overflow bypassed the limit");
+    }
+}
+
 void check_parallel(const fs::path& source) {
     std::ofstream("tmp.stl") << "unrelated file";
     auto a = std::async(std::launch::async, [&] { return convert_file(source, "a.obj", false); });
@@ -159,6 +181,7 @@ int main(int argc, char** argv) {
         check_round_trips(fixtures);
         check_failures(fixtures);
         check_validation();
+        check_limits(fixtures / "triangle-binary.stl");
         check_parallel(fixtures / "triangle-ascii.stl");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

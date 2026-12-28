@@ -9,7 +9,7 @@ in order around its edge.
 
 .. code-block:: python
 
-   from stl2obj import convert_bytes
+   from stl2obj import ConversionLimits, convert_bytes
 
    obj = b"""v 0 0 0
    v 6 0 0
@@ -19,7 +19,8 @@ in order around its edge.
    v 0 4 0
    f 1 2 3 4 5 6
    """
-   stl = convert_bytes(obj, "obj", "stl", strict=True)
+   limits = ConversionLimits(max_face_vertices=6, max_triangles=4)
+   stl = convert_bytes(obj, "obj", "stl", strict=True, limits=limits)
    assert int.from_bytes(stl[80:84], "little") == 4
 
 .. image:: _static/obj-triangulation.png
@@ -27,8 +28,9 @@ in order around its edge.
 
 The numbers refer to the OBJ vertices. Each STL triangle stores the
 coordinates of its three corners. You can read the triangle count from
-the four bytes after the 80-byte binary STL header. Remove the ``f`` line
-and :ref:`strict-mode` raises ``EmptyMeshError`` instead.
+the four bytes after the 80-byte binary STL header. Lower ``max_triangles``
+to three and the converter raises ``ResourceLimitError`` before splitting
+the face. Remove the ``f`` line and :ref:`strict-mode` raises ``EmptyMeshError``.
 
 Choose which vertices to share
 ------------------------------

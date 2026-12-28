@@ -107,6 +107,37 @@ void test_binary() {
     expect_format_error([&] { parse(invalid); }, "nonfinite vertex coordinate accepted");
 }
 
+void test_limits() {
+    ConversionLimits limits;
+    limits.max_vertices = 2;
+    const auto data = binary_stl();
+    check(data.size() == 134, "expected a single-facet binary STL");
+    std::istringstream binary(data);
+    try {
+        read_stl(binary, StlFormat::automatic, {}, limits);
+        check(false, "binary STL ignored vertex limit");
+    } catch (const FormatError& error) {
+        check(error.issue == MeshIssue::limit && error.violation.limit == "max_vertices" &&
+                  error.violation.maximum == 2 && error.violation.observed == 3,
+              "wrong vertex limit diagnostic");
+        check(binary.tellg() == std::streampos(84), "read a facet before checking the limit");
+    }
+
+    std::istringstream truncated(data.substr(0, 84));
+    try {
+        read_stl(truncated, StlFormat::binary, {}, limits);
+        check(false, "accepted a truncated binary STL");
+    } catch (const FormatError& error) {
+        check(error.issue == MeshIssue::malformed, "count checked before binary size");
+    }
+
+    limits.max_input_bytes = ascii_stl.size();
+    limits.max_vertices = 3;
+    std::istringstream ascii{std::string(ascii_stl)};
+    check(read_stl(ascii, StlFormat::automatic, {}, limits).mesh.triangles.size() == 1,
+          "STL probe counted twice against byte limit");
+}
+
 void test_ascii() {
     for (const auto mode : {StlFormat::automatic, StlFormat::ascii}) {
         const auto document = parse(ascii_stl, mode);
@@ -224,6 +255,7 @@ int main() {
     try {
         std::locale::global(std::locale(std::locale::classic(), new DecimalComma));
         test_binary();
+        test_limits();
         test_ascii();
         test_writing();
         test_progress();

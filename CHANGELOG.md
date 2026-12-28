@@ -6,9 +6,12 @@ Date each version by its latest included change. Version links show the correspo
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-28
+
 ### Added
 
 - Pass `strict=True` in Python or `--strict` in the Python CLI to reject empty meshes and zero-area triangles. Catch `InvalidMeshError` and `UnsupportedFormatError` separately or keep using `ValueError`.
+- Use `ConversionLimits` in Python to cap input bytes, vertices, triangles and vertices per OBJ face. `ResourceLimitError` reports which limit was exceeded, its maximum and the observed count.
 
 ## [1.3.0] - 2026-12-25
 
@@ -142,7 +145,8 @@ Date each version by its latest included change. Version links show the correspo
 - Publish the first PyPI release with STL-to-OBJ conversion through a Cython extension backed by C++.
 - Provide Python callbacks for conversion progress and completion.
 
-[Unreleased]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.3.0...master
+[Unreleased]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.4.0...master
+[1.4.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Neizvestnyj/stl-to-obj/compare/v1.0.0...v1.1.0

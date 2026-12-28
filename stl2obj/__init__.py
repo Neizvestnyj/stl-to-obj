@@ -8,14 +8,18 @@ from .exceptions import (
     DegenerateFaceError,
     EmptyMeshError,
     InvalidMeshError,
+    ResourceLimitError,
     Stl2ObjError,
     UnsupportedFormatError,
 )
+from .types import ConversionLimits
 
 __all__ = [
+    "ConversionLimits",
     "DegenerateFaceError",
     "EmptyMeshError",
     "InvalidMeshError",
+    "ResourceLimitError",
     "Stl2ObjError",
     "UnsupportedFormatError",
     "Stl2Obj",
@@ -41,6 +45,7 @@ def convert(
     *,
     weld_tolerance: float | None = 1e-4,
     strict: bool = False,
+    limits: ConversionLimits | None = None,
 ) -> None:
     """Convert an STL file to OBJ or an OBJ file to binary STL.
 
@@ -55,6 +60,7 @@ def convert(
         progress_callback,
         weld_tolerance=weld_tolerance,
         strict=strict,
+        limits=limits,
     )
 
 
@@ -66,10 +72,11 @@ def stl_mode_converter(
     progress_callback: _Callback | None = None,
     *,
     strict: bool = False,
+    limits: ConversionLimits | None = None,
 ) -> None:
     """Convert between ASCII and binary STL, using mode as the input format."""
     Stl2Obj().stl_mode_converter(
-        src, dst, mode, callback, progress_callback, strict=strict
+        src, dst, mode, callback, progress_callback, strict=strict, limits=limits
     )
 
 
@@ -80,18 +87,28 @@ def convert_bytes(
     *,
     weld_tolerance: float | None = 1e-4,
     strict: bool = False,
+    limits: ConversionLimits | None = None,
 ) -> bytes:
     """Convert STL bytes to OBJ or OBJ bytes to binary STL.
 
     For OBJ output, weld_tolerance has the same meaning as in convert.
     """
     return Stl2Obj().convert_bytes(
-        data, src_format, dst_format, weld_tolerance=weld_tolerance, strict=strict
+        data,
+        src_format,
+        dst_format,
+        weld_tolerance=weld_tolerance,
+        strict=strict,
+        limits=limits,
     )
 
 
 def transcode_stl_bytes(
-    data: bytes | memoryview, mode: _StlMode = "AUTO", *, strict: bool = False
+    data: bytes | memoryview,
+    mode: _StlMode = "AUTO",
+    *,
+    strict: bool = False,
+    limits: ConversionLimits | None = None,
 ) -> bytes:
     """Convert STL bytes to the opposite encoding, using mode as the input format."""
-    return Stl2Obj().transcode_stl_bytes(data, mode, strict=strict)
+    return Stl2Obj().transcode_stl_bytes(data, mode, strict=strict, limits=limits)

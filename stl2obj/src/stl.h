@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mesh.h"
+#include "conversion_limits.h"
 
 #include <iosfwd>
 
@@ -16,7 +16,7 @@ struct StlDocument {
 // The input must support seeking and contain the STL starting at offset zero.
 // ASCII progress uses a total of zero until the facet count is known.
 StlDocument read_stl(std::istream& input, StlFormat format = StlFormat::automatic,
-                     const Progress& progress = {});
+                     const Progress& progress = {}, const ConversionLimits& limits = {});
 
 void write_stl(std::ostream& output, const MeshDocument& document, StlFormat output_format);
 

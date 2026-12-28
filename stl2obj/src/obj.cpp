@@ -130,7 +130,7 @@ std::size_t face_vertex(std::string_view token, const Records& records) {
     return vertex;
 }
 
-std::size_t remaining_bytes(std::streambuf& buffer) {
+std::size_t remaining_bytes(std::streambuf& buffer, const ConversionLimits& limits) {
     const auto unknown = std::streampos(-1);
     const auto start = buffer.pubseekoff(0, std::ios::cur, std::ios::in);
     if (start == unknown) {
@@ -143,10 +143,15 @@ std::size_t remaining_bytes(std::streambuf& buffer) {
     if (buffer.pubseekpos(start, std::ios::in) == unknown) {
         throw std::ios_base::failure("Could not restore OBJ input position");
     }
-    if (end <= start || static_cast<std::uintmax_t>(end - start) > std::numeric_limits<std::size_t>::max()) {
+    if (end <= start) {
         return 0;
     }
-    return static_cast<std::size_t>(end - start);
+    const auto size = static_cast<std::uint64_t>(end - start);
+    limits.check_input(size);
+    if (size > std::numeric_limits<std::size_t>::max()) {
+        return 0;
+    }
+    return static_cast<std::size_t>(size);
 }
 
 std::string safe_name(std::string_view name) {
@@ -160,13 +165,8 @@ std::string safe_name(std::string_view name) {
     return result.find_first_not_of(' ') == std::string::npos ? "stl2obj" : result;
 }
 
-} // namespace
-
-Mesh read_obj(std::istream& input, const Progress& progress) {
-    if (!input) {
-        throw std::ios_base::failure("Could not read OBJ input");
-    }
-    const auto total = progress ? remaining_bytes(*input.rdbuf()) : 0;
+Mesh read_records(std::istream& input, const Progress& progress, std::size_t total,
+                  const ConversionLimits& limits) {
     if (progress) {
         progress(0, total);
     }
@@ -186,6 +186,7 @@ Mesh read_obj(std::istream& input, const Progress& progress) {
         const auto record = take_token(text);
         try {
             if (record == "v") {
+                limits.check_vertex(records.vertices.size());
                 read_coordinates(CoordinateKind::vertex, text, records);
             } else if (record == "vt") {
                 read_coordinates(CoordinateKind::texture, text, records);
@@ -194,13 +195,17 @@ Mesh read_obj(std::istream& input, const Progress& progress) {
             } else if (record == "f") {
                 face.clear();
                 for (auto token = take_token(text); !token.empty(); token = take_token(text)) {
+                    limits.check_face_vertex(face.size());
                     face.push_back(face_vertex(token, records));
+                }
+                if (face.size() >= 3) {
+                    limits.check_triangles(result.size(), face.size() - 2);
                 }
                 geometry::triangulate(face, records.vertices, result);
             }
         } catch (const FormatError& error) {
             throw FormatError("OBJ line " + std::to_string(line_number) + ": " + error.what(),
-                              error.issue);
+                              error.issue, error.violation);
         }
         if (progress) {
             bytes += line.size() + !input.eof();
@@ -215,6 +220,19 @@ Mesh read_obj(std::istream& input, const Progress& progress) {
         progress(processed, processed);
     }
     return result;
+}
+
+} // namespace
+
+Mesh read_obj(std::istream& input, const Progress& progress, const ConversionLimits& limits) {
+    if (!input) {
+        throw std::ios_base::failure("Could not read OBJ input");
+    }
+    const auto total =
+        progress || limits.max_input_bytes ? remaining_bytes(*input.rdbuf(), limits) : 0;
+    return read_text(input, limits, [&](std::istream& source) {
+        return read_records(source, progress, total, limits);
+    });
 }
 
 void write_obj(std::ostream& output, const Mesh& mesh, std::string_view name,

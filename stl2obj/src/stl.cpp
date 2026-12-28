@@ -160,7 +160,8 @@ std::string read_name_line(std::istream& input) {
     return line;
 }
 
-StlDocument read_ascii(std::istream& input, const Progress& progress) {
+StlDocument read_ascii(std::istream& input, const Progress& progress,
+                       const ConversionLimits& limits) {
     expect(input, "solid");
     StlDocument document{{{}, display_name(read_name_line(input))}, StlFormat::ascii};
     if (progress) {
@@ -170,6 +171,7 @@ StlDocument read_ascii(std::istream& input, const Progress& progress) {
     for (;;) {
         std::string token;
         while (input >> token && token == "facet") {
+            limits.check_facets(document.mesh.triangles.size(), 1);
             document.mesh.triangles.push_back(read_ascii_facet(input));
             if (progress) {
                 progress(document.mesh.triangles.size(), 0);
@@ -255,7 +257,8 @@ void write_ascii(std::ostream& output, const MeshDocument& document, const std::
 
 } // namespace
 
-StlDocument read_stl(std::istream& input, StlFormat format, const Progress& progress) {
+StlDocument read_stl(std::istream& input, StlFormat format, const Progress& progress,
+                     const ConversionLimits& limits) {
     if (format != StlFormat::automatic && format != StlFormat::ascii && format != StlFormat::binary) {
         throw FormatError("Choose automatic, ASCII, or binary for STL input");
     }
@@ -270,6 +273,7 @@ StlDocument read_stl(std::istream& input, StlFormat format, const Progress& prog
     if (size < 0 || !source.seekg(0)) {
         throw FormatError("Could not seek in STL input");
     }
+    limits.check_input(static_cast<std::uint64_t>(size));
 
     std::array<unsigned char, binary_header_size> header;
     if (size >= static_cast<std::streamoff>(binary_header_size) &&
@@ -280,10 +284,21 @@ StlDocument read_stl(std::istream& input, StlFormat format, const Progress& prog
             if (format == StlFormat::ascii) {
                 throw FormatError("Expected ASCII STL and found a binary STL header");
             }
+            limits.check_facets(0, count);
             const auto* name = reinterpret_cast<const char*>(header.data());
             const auto* end = std::find(name, name + binary_name_size, '\0');
-            return read_binary(source, display_name({name, static_cast<std::size_t>(end - name)}),
-                               count, progress);
+            auto document =
+                read_binary(source, display_name({name, static_cast<std::size_t>(end - name)}),
+                            count, progress);
+            if (limits.max_input_bytes) {
+                source.seekg(0, std::ios::end);
+                const std::streamoff final_size = source.tellg();
+                if (final_size < 0) {
+                    throw FormatError("Could not seek in STL input");
+                }
+                limits.check_input(static_cast<std::uint64_t>(final_size));
+            }
+            return document;
         }
     } else if (source.bad()) {
         throw FormatError("Could not read STL input");
@@ -297,7 +312,9 @@ StlDocument read_stl(std::istream& input, StlFormat format, const Progress& prog
     if (!source.seekg(0)) {
         throw FormatError("Could not seek in STL input");
     }
-    return read_ascii(source, progress);
+    // The header probe was rewound, so start the text byte budget at zero.
+    return read_text(source, limits,
+                     [&](std::istream& text) { return read_ascii(text, progress, limits); });
 }
 
 void write_stl(std::ostream& output, const MeshDocument& document, StlFormat output_format) {

@@ -20,6 +20,11 @@ Where to find the code
 ``stl2obj/src/mesh.h``
    Defines ``MeshDocument`` with a triangle mesh and a display name.
 
+``stl2obj/src/conversion_limits.h``
+   Checks :ref:`conversion-limits` as the readers parse the mesh. The text
+   readers also count bytes while reading in case a file grows after the
+   initial size check.
+
 ``stl2obj/src/stl.cpp``
    Checks the binary file size against the facet count. This also handles
    binary files whose header starts with ``solid``. The reader returns the

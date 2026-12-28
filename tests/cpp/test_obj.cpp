@@ -99,6 +99,49 @@ void unseekable_input() {
     check(updates.back() == std::pair(std::size_t{2}, std::size_t{2}), "Expected completed line progress");
 }
 
+void check_limits() {
+    const std::string crossing = "v 0 0 0\nv 4 4 0\nv 0 3 0\nv 3 0 0\nf 1 2 3 4";
+    for (const bool face_limit : {true, false}) {
+        std::istringstream input(crossing);
+        stl2obj::ConversionLimits limits;
+        if (face_limit) {
+            limits.max_face_vertices = 3;
+        } else {
+            limits.max_triangles = 1;
+        }
+        try {
+            stl2obj::read_obj(input, {}, limits);
+            check(false, "accepted an oversized polygon");
+        } catch (const stl2obj::FormatError& error) {
+            check(error.issue == stl2obj::MeshIssue::limit, "polygon checks preceded limits");
+            check(error.violation.observed == (face_limit ? 4u : 2u), "incorrect polygon count");
+        }
+    }
+
+    // Simulate growth after the initial size probe, with no newline before the limit.
+    std::istringstream input("#");
+    stl2obj::ConversionLimits limits;
+    limits.max_input_bytes = 9000;
+    const auto grow = [&](std::size_t done, std::size_t) {
+        if (!done) {
+            input.str("#" + std::string(20000, 'x'));
+        }
+    };
+    try {
+        stl2obj::read_obj(input, grow, limits);
+        check(false, "growing OBJ input bypassed the byte limit");
+    } catch (const stl2obj::FormatError& error) {
+        check(error.issue == stl2obj::MeshIssue::limit && error.violation.observed == 9001,
+              "missing limit for growing OBJ input");
+        check(input.tellg() == std::streampos(9000), "read the rest of an oversized OBJ line");
+    }
+
+    input.str("prefix#");
+    input.seekg(6);
+    limits.max_input_bytes = 1;
+    check(stl2obj::read_obj(input, {}, limits).empty(), "OBJ limit counted earlier stream bytes");
+}
+
 void triangulation() {
     const std::string source = "v 10 -20 -6\n"
                                "v 14 -20 2\n"
@@ -260,6 +303,7 @@ int main() {
     try {
         face_forms();
         unseekable_input();
+        check_limits();
         triangulation();
         wide_coordinate_range();
         invalid_input();
