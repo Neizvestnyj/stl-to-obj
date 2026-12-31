@@ -19,6 +19,7 @@ struct Triangle {
 };
 
 using Mesh = std::vector<Triangle>;
+using TriangleSink = std::function<void(const Triangle&)>;
 
 struct MeshDocument {
     Mesh triangles;

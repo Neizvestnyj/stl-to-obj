@@ -1,4 +1,6 @@
 #include "stl.h"
+#include "conversion.h"
+#include "geometry/predicates.h"
 #include "number.h"
 
 #include <algorithm>
@@ -78,16 +80,16 @@ Point read_binary_point(const unsigned char*& bytes) {
     return point;
 }
 
-StlDocument read_binary(std::istream& input, std::string name, std::uint32_t count,
-                        const Progress& progress) {
-    StlDocument document{{{}, std::move(name)}, StlFormat::binary};
+using BinaryCountSink = std::function<void(std::uint32_t)>;
+
+void scan_binary(std::istream& input, std::uint32_t count, const Progress& progress,
+                 const TriangleSink& triangle_sink, const BinaryCountSink& binary_count_sink) {
     if (progress) {
         progress(0, count);
     }
-    if (std::cmp_greater(count, document.mesh.triangles.max_size())) {
-        throw FormatError("Binary STL contains too many facets");
+    if (binary_count_sink) {
+        binary_count_sink(count);
     }
-    document.mesh.triangles.reserve(count);
     for (std::size_t index = 0; index < count; ++index) {
         std::array<unsigned char, binary_facet_size> bytes;
         read_bytes(input, bytes);
@@ -98,12 +100,11 @@ StlDocument read_binary(std::istream& input, std::string name, std::uint32_t cou
             vertex = read_binary_point(field);
         }
         triangle.attribute = static_cast<std::uint16_t>(field[0] | (field[1] << 8));
-        document.mesh.triangles.push_back(triangle);
+        triangle_sink(triangle);
         if (progress) {
             progress(index + 1, count);
         }
     }
-    return document;
 }
 
 void expect(std::istream& input, std::string_view expected) {
@@ -160,21 +161,27 @@ std::string read_name_line(std::istream& input) {
     return line;
 }
 
-StlDocument read_ascii(std::istream& input, const Progress& progress,
-                       const ConversionLimits& limits) {
+std::size_t scan_ascii(std::istream& input, const Progress& progress,
+                       const ConversionLimits& limits, const SolidSink& solid_sink,
+                       const TriangleSink& triangle_sink) {
     expect(input, "solid");
-    StlDocument document{{{}, display_name(read_name_line(input))}, StlFormat::ascii};
+    auto name = read_name_line(input);
+    if (solid_sink) {
+        solid_sink(display_name(name), StlFormat::ascii);
+    }
     if (progress) {
         progress(0, 0);
     }
 
+    std::size_t triangles{};
     for (;;) {
         std::string token;
         while (input >> token && token == "facet") {
-            limits.check_facets(document.mesh.triangles.size(), 1);
-            document.mesh.triangles.push_back(read_ascii_facet(input));
+            limits.check_facets(triangles, 1);
+            triangle_sink(read_ascii_facet(input));
+            ++triangles;
             if (progress) {
-                progress(document.mesh.triangles.size(), 0);
+                progress(triangles, 0);
             }
         }
         if (token != "endsolid") {
@@ -190,13 +197,16 @@ StlDocument read_ascii(std::istream& input, const Progress& progress,
         if (token != "solid") {
             throw FormatError("Expected another 'solid' or end of ASCII STL input");
         }
-        read_name_line(input);
+        name = read_name_line(input);
+        if (solid_sink) {
+            solid_sink(display_name(name), StlFormat::ascii);
+        }
     }
 
-    if (progress && !document.mesh.triangles.empty()) {
-        progress(document.mesh.triangles.size(), document.mesh.triangles.size());
+    if (progress && triangles != 0) {
+        progress(triangles, triangles);
     }
-    return document;
+    return triangles;
 }
 
 void write_binary_point(unsigned char*& bytes, const Point& point) {
@@ -255,10 +265,10 @@ void write_ascii(std::ostream& output, const MeshDocument& document, const std::
     output << "endsolid " << name << '\n';
 }
 
-} // namespace
-
-StlDocument read_stl(std::istream& input, StlFormat format, const Progress& progress,
-                     const ConversionLimits& limits) {
+std::size_t scan_stl_records(std::istream& input, StlFormat format, const ConversionLimits& limits,
+                             const Progress& progress, const SolidSink& solid_sink,
+                             const TriangleSink& triangle_sink,
+                             const BinaryCountSink& binary_count_sink) {
     if (format != StlFormat::automatic && format != StlFormat::ascii && format != StlFormat::binary) {
         throw FormatError("Choose automatic, ASCII, or binary for STL input");
     }
@@ -285,11 +295,13 @@ StlDocument read_stl(std::istream& input, StlFormat format, const Progress& prog
                 throw FormatError("Expected ASCII STL and found a binary STL header");
             }
             limits.check_facets(0, count);
-            const auto* name = reinterpret_cast<const char*>(header.data());
-            const auto* end = std::find(name, name + binary_name_size, '\0');
-            auto document =
-                read_binary(source, display_name({name, static_cast<std::size_t>(end - name)}),
-                            count, progress);
+            if (solid_sink) {
+                const auto* name = reinterpret_cast<const char*>(header.data());
+                const auto* end = std::find(name, name + binary_name_size, '\0');
+                solid_sink(display_name({name, static_cast<std::size_t>(end - name)}),
+                           StlFormat::binary);
+            }
+            scan_binary(source, count, progress, triangle_sink, binary_count_sink);
             if (limits.max_input_bytes) {
                 source.seekg(0, std::ios::end);
                 const std::streamoff final_size = source.tellg();
@@ -298,7 +310,7 @@ StlDocument read_stl(std::istream& input, StlFormat format, const Progress& prog
                 }
                 limits.check_input(static_cast<std::uint64_t>(final_size));
             }
-            return document;
+            return count;
         }
     } else if (source.bad()) {
         throw FormatError("Could not read STL input");
@@ -313,8 +325,72 @@ StlDocument read_stl(std::istream& input, StlFormat format, const Progress& prog
         throw FormatError("Could not seek in STL input");
     }
     // The header probe was rewound, so start the text byte budget at zero.
-    return read_text(source, limits,
-                     [&](std::istream& text) { return read_ascii(text, progress, limits); });
+    return read_text(source, limits, [&](std::istream& text) {
+        return scan_ascii(text, progress, limits, solid_sink, triangle_sink);
+    });
+}
+
+void scan_stl_input(std::istream& input, StlFormat format, const ConversionOptions& options,
+                    const Progress& progress, const SolidSink& solid_sink,
+                    const TriangleSink& triangle_sink, const BinaryCountSink& binary_count_sink) {
+    if (!options.strict) {
+        scan_stl_records(input, format, options.limits, progress, solid_sink, triangle_sink,
+                         binary_count_sink);
+        return;
+    }
+
+    // Report syntax, budget, or cancellation failures before strict validation failures.
+    bool degenerate{};
+    const auto triangles = scan_stl_records(
+        input, format, options.limits, progress, solid_sink,
+        [&](const Triangle& triangle) {
+            if (!degenerate) {
+                const auto& [a, b, c] = triangle.vertices;
+                degenerate = geometry::triangle_normal(a, b, c) == geometry::Vector{};
+            }
+            triangle_sink(triangle);
+        },
+        binary_count_sink);
+    if (triangles == 0) {
+        throw FormatError("Mesh contains no triangles", MeshIssue::empty);
+    }
+    if (degenerate) {
+        throw FormatError("Mesh contains a degenerate triangle", MeshIssue::degenerate);
+    }
+}
+
+} // namespace
+
+void scan_stl(std::istream& input, StlFormat format, const ConversionOptions& options,
+              const Progress& progress, const SolidSink& solid_sink,
+              const TriangleSink& triangle_sink) {
+    scan_stl_input(input, format, options, progress, solid_sink, triangle_sink, {});
+}
+
+StlDocument read_stl_with_options(std::istream& input, StlFormat format,
+                                  const ConversionOptions& options, const Progress& progress) {
+    StlDocument document;
+    scan_stl_input(
+        input, format, options, progress,
+        [&](std::string_view name, StlFormat encoding) {
+            if (document.format == StlFormat::automatic) {
+                document.mesh.name = name;
+                document.format = encoding;
+            }
+        },
+        [&](const Triangle& triangle) { document.mesh.triangles.push_back(triangle); },
+        [&](std::uint32_t count) {
+            if (std::cmp_greater(count, document.mesh.triangles.max_size())) {
+                throw FormatError("Binary STL contains too many facets");
+            }
+            document.mesh.triangles.reserve(count);
+        });
+    return document;
+}
+
+StlDocument read_stl(std::istream& input, StlFormat format, const Progress& progress,
+                     const ConversionLimits& limits) {
+    return read_stl_with_options(input, format, ConversionOptions{.limits = limits}, progress);
 }
 
 void write_stl(std::ostream& output, const MeshDocument& document, StlFormat output_format) {

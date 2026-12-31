@@ -35,6 +35,10 @@ Pass the path directly so the converter can check the file size before
 loading the mesh. If you already have the data in memory, ``convert_bytes``
 accepts the same :ref:`conversion-limits`.
 
+If you only need the model dimensions or triangle count, call
+``inspect_mesh("model.obj", strict=True, limits=limits)``. Inspection parses
+the whole mesh, so skip this step if you plan to convert every upload.
+
 Small gaps and lost metadata
 ----------------------------
 

@@ -1,5 +1,6 @@
 #include "obj.h"
 
+#include "conversion.h"
 #include "geometry/triangulation.h"
 #include "geometry/welding.h"
 #include "number.h"
@@ -165,8 +166,8 @@ std::string safe_name(std::string_view name) {
     return result.find_first_not_of(' ') == std::string::npos ? "stl2obj" : result;
 }
 
-Mesh read_records(std::istream& input, const Progress& progress, std::size_t total,
-                  const ConversionLimits& limits) {
+std::uint64_t scan_records(std::istream& input, const Progress& progress, std::size_t total,
+                           const ConversionLimits& limits, const TriangleSink& triangle_sink) {
     if (progress) {
         progress(0, total);
     }
@@ -175,7 +176,7 @@ Mesh read_records(std::istream& input, const Progress& progress, std::size_t tot
     std::string line;
     Records records;
     std::vector<std::size_t> face;
-    Mesh result;
+    std::uint64_t triangles{};
     while (std::getline(input, line)) {
         ++line_number;
         std::string_view text(line);
@@ -199,9 +200,10 @@ Mesh read_records(std::istream& input, const Progress& progress, std::size_t tot
                     face.push_back(face_vertex(token, records));
                 }
                 if (face.size() >= 3) {
-                    limits.check_triangles(result.size(), face.size() - 2);
+                    limits.check_triangles(triangles, face.size() - 2);
                 }
-                geometry::triangulate(face, records.vertices, result);
+                geometry::triangulate(face, records.vertices, triangle_sink);
+                triangles += face.size() - 2;
             }
         } catch (const FormatError& error) {
             throw FormatError("OBJ line " + std::to_string(line_number) + ": " + error.what(),
@@ -219,20 +221,37 @@ Mesh read_records(std::istream& input, const Progress& progress, std::size_t tot
         const auto processed = total ? total : line_number;
         progress(processed, processed);
     }
-    return result;
+    return triangles;
 }
 
 } // namespace
 
-Mesh read_obj(std::istream& input, const Progress& progress, const ConversionLimits& limits) {
+void scan_obj(std::istream& input, const ConversionOptions& options, const Progress& progress,
+              const TriangleSink& triangle_sink) {
     if (!input) {
         throw std::ios_base::failure("Could not read OBJ input");
     }
+    const auto& limits = options.limits;
     const auto total =
         progress || limits.max_input_bytes ? remaining_bytes(*input.rdbuf(), limits) : 0;
-    return read_text(input, limits, [&](std::istream& source) {
-        return read_records(source, progress, total, limits);
+    const auto triangles = read_text(input, limits, [&](std::istream& source) {
+        return scan_records(source, progress, total, limits, triangle_sink);
     });
+    if (options.strict && triangles == 0) {
+        throw FormatError("Mesh contains no triangles", MeshIssue::empty);
+    }
+}
+
+Mesh read_obj_with_options(std::istream& input, const ConversionOptions& options,
+                           const Progress& progress) {
+    Mesh result;
+    scan_obj(input, options, progress,
+             [&](const Triangle& triangle) { result.push_back(triangle); });
+    return result;
+}
+
+Mesh read_obj(std::istream& input, const Progress& progress, const ConversionLimits& limits) {
+    return read_obj_with_options(input, ConversionOptions{.limits = limits}, progress);
 }
 
 void write_obj(std::ostream& output, const Mesh& mesh, std::string_view name,

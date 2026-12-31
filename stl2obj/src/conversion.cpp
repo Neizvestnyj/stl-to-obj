@@ -1,6 +1,5 @@
 #include "conversion.h"
 
-#include "geometry/predicates.h"
 #include "geometry/welding.h"
 #include "obj.h"
 #include "output.h"
@@ -119,26 +118,11 @@ StlFormat input_format(std::string_view mode) {
 
 ReadResult read_document(std::istream& input, Direction direction, StlFormat format,
                          const ConversionOptions& options, const Progress& progress = {}) {
-    ReadResult result;
     if (direction == Direction::obj_to_stl) {
-        result.mesh = {read_obj(input, progress, options.limits), "stl2obj"};
-    } else {
-        auto document = read_stl(input, format, progress, options.limits);
-        result = {std::move(document.mesh), document.format};
+        return {{read_obj_with_options(input, options, progress), "stl2obj"}, std::nullopt};
     }
-    if (options.strict && result.mesh.triangles.empty()) {
-        throw FormatError("Mesh contains no triangles", MeshIssue::empty);
-    }
-    // OBJ triangulation already rejects zero-area faces in both modes.
-    if (options.strict && direction != Direction::obj_to_stl) {
-        for (const auto& triangle : result.mesh.triangles) {
-            const auto& [a, b, c] = triangle.vertices;
-            if (geometry::triangle_normal(a, b, c) == geometry::Vector{}) {
-                throw FormatError("Mesh contains a degenerate triangle", MeshIssue::degenerate);
-            }
-        }
-    }
-    return result;
+    auto document = read_stl_with_options(input, format, options, progress);
+    return {std::move(document.mesh), document.format};
 }
 
 void write_document(std::ostream& output, const ReadResult& document, Direction direction,

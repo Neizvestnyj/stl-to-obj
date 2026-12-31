@@ -10,12 +10,18 @@ Where to find the code
 
 ``stl2obj/_native.pyx``
    Validates Python arguments and prepares native paths, buffers and options.
-   It releases the GIL during conversion and reacquires it for Python callbacks.
+   It releases the GIL during conversion and inspection and reacquires it
+   for Python callbacks.
 
 ``stl2obj/src/conversion.cpp``
    Chooses the reader and writer. Files and byte buffers share the same
    conversion options and :ref:`strict-mode` checks. The converter validates
    the mesh before opening a temporary output file.
+
+``stl2obj/src/inspection.cpp``
+   Uses the same STL and OBJ readers as conversion. Each triangle updates
+   the count and coordinate bounds. The STL reader can discard each facet
+   immediately. The OBJ reader keeps vertices so later faces can refer to them.
 
 ``stl2obj/src/mesh.h``
    Defines ``MeshDocument`` with a triangle mesh and a display name.
@@ -27,9 +33,9 @@ Where to find the code
 
 ``stl2obj/src/stl.cpp``
    Checks the binary file size against the facet count. This also handles
-   binary files whose header starts with ``solid``. The reader returns the
-   mesh document and the input encoding. The writer takes a mesh document
-   and an explicit output encoding.
+   binary files whose header starts with ``solid``. The reader reports the
+   encoding and each solid's name before passing its facets to the caller.
+   The writer takes a mesh document and an explicit output encoding.
 
 ``stl2obj/src/obj.cpp``
    Reads OBJ records, resolves vertex indices and adds line numbers to

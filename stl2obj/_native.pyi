@@ -2,11 +2,25 @@ from collections.abc import Callable
 from os import PathLike
 from typing import Literal
 
-from .types import ConversionLimits
+from .types import ConversionLimits, MeshInfo
 
 _Path = str | PathLike[str]
 _Callback = Callable[[int], object]
 _StlMode = Literal["AUTO", "ASCII", "BIN"]
+
+def inspect_mesh(
+    src: _Path,
+    *,
+    strict: bool = False,
+    limits: ConversionLimits | None = None,
+) -> MeshInfo: ...
+def inspect_mesh_bytes(
+    data: bytes | memoryview,
+    format: str,
+    *,
+    strict: bool = False,
+    limits: ConversionLimits | None = None,
+) -> MeshInfo: ...
 
 class Stl2Obj:
     def convert(

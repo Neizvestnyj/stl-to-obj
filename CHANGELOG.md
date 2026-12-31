@@ -6,6 +6,10 @@ Date each version by its latest included change. Version links show the correspo
 
 ## [Unreleased]
 
+### Added
+
+- Inspect STL and OBJ files or buffers with `inspect_mesh` and `inspect_mesh_bytes`. Both return the format, encoding, input size, triangle count, bounds and dimensions without writing a file.
+
 ## [1.4.0] - 2026-12-28
 
 ### Added

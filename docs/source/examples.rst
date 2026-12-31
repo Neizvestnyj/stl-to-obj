@@ -32,6 +32,23 @@ the four bytes after the 80-byte binary STL header. Lower ``max_triangles``
 to three and the converter raises ``ResourceLimitError`` before splitting
 the face. Remove the ``f`` line and :ref:`strict-mode` raises ``EmptyMeshError``.
 
+Measure a mesh in memory
+------------------------
+
+The face uses only the first three vertices. During :ref:`mesh-inspection`,
+the fourth vertex has no effect on the bounds.
+
+.. code-block:: python
+
+   from stl2obj import inspect_mesh_bytes
+
+   obj = b"v 1 2 4\nv 5 2 4\nv 1 8 4\nv 100 200 300\nf 1 2 3\n"
+   info = inspect_mesh_bytes(obj, "obj")
+
+   assert info.triangles == 1
+   assert info.bounds == ((1, 2, 4), (5, 8, 4))
+   assert info.dimensions == (4, 6, 0)
+
 Choose which vertices to share
 ------------------------------
 
