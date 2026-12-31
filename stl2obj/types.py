@@ -1,6 +1,22 @@
-"""Options shared by file and in-memory conversions."""
+"""Public types for mesh conversion and inspection."""
 
 from dataclasses import dataclass, fields
+from typing import Literal
+
+
+_XYZ = tuple[float, float, float]
+
+
+@dataclass(frozen=True, slots=True)
+class MeshInfo:
+    """Triangle geometry and source format reported by mesh inspection."""
+
+    format: Literal["stl", "obj"]
+    encoding: Literal["ascii", "binary"] | None
+    file_size: int
+    triangles: int
+    bounds: tuple[_XYZ, _XYZ] | None
+    dimensions: _XYZ | None
 
 
 @dataclass(frozen=True, slots=True)

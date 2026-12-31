@@ -4,6 +4,8 @@ from os import PathLike
 from typing import Literal
 
 from ._native import Stl2Obj
+from ._native import inspect_mesh as _inspect_mesh
+from ._native import inspect_mesh_bytes as _inspect_mesh_bytes
 from .exceptions import (
     DegenerateFaceError,
     EmptyMeshError,
@@ -12,13 +14,14 @@ from .exceptions import (
     Stl2ObjError,
     UnsupportedFormatError,
 )
-from .types import ConversionLimits
+from .types import ConversionLimits, MeshInfo
 
 __all__ = [
     "ConversionLimits",
     "DegenerateFaceError",
     "EmptyMeshError",
     "InvalidMeshError",
+    "MeshInfo",
     "ResourceLimitError",
     "Stl2ObjError",
     "UnsupportedFormatError",
@@ -26,6 +29,8 @@ __all__ = [
     "__version__",
     "convert",
     "convert_bytes",
+    "inspect_mesh",
+    "inspect_mesh_bytes",
     "stl_mode_converter",
     "transcode_stl_bytes",
 ]
@@ -112,3 +117,24 @@ def transcode_stl_bytes(
 ) -> bytes:
     """Convert STL bytes to the opposite encoding, using mode as the input format."""
     return Stl2Obj().transcode_stl_bytes(data, mode, strict=strict, limits=limits)
+
+
+def inspect_mesh(
+    src: _Path,
+    *,
+    strict: bool = False,
+    limits: ConversionLimits | None = None,
+) -> MeshInfo:
+    """Return geometry metadata for an STL or OBJ file."""
+    return _inspect_mesh(src, strict=strict, limits=limits)
+
+
+def inspect_mesh_bytes(
+    data: bytes | memoryview,
+    format: str,
+    *,
+    strict: bool = False,
+    limits: ConversionLimits | None = None,
+) -> MeshInfo:
+    """Return geometry metadata for STL or OBJ bytes."""
+    return _inspect_mesh_bytes(data, format, strict=strict, limits=limits)

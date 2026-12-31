@@ -19,6 +19,13 @@ add_executable(stl2obj_test_obj test_obj.cpp)
 target_link_libraries(stl2obj_test_obj PRIVATE stl2obj_core)
 add_test(NAME native.obj_codec COMMAND stl2obj_test_obj)
 
+add_executable(stl2obj_test_inspection test_inspection.cpp)
+target_link_libraries(stl2obj_test_inspection PRIVATE stl2obj_core)
+add_test(
+    NAME native.inspection
+    COMMAND stl2obj_test_inspection "${PROJECT_SOURCE_DIR}/tests/fixtures"
+)
+
 foreach(test IN ITEMS triangulation welding)
     add_executable(stl2obj_test_${test} test_${test}.cpp)
     target_link_libraries(stl2obj_test_${test} PRIVATE stl2obj_core)

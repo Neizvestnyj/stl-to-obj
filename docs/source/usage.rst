@@ -57,12 +57,46 @@ All four functions are also methods on ``Stl2Obj``. The method
 ``Stl2Obj().convert()`` defaults to ``debug=True``. The module-level
 function is quiet by default.
 
+.. _mesh-inspection:
+
+Mesh inspection
+---------------
+
+.. py:function:: inspect_mesh(src, *, strict=False, limits=None)
+
+   Read an STL or OBJ file and return a :py:class:`MeshInfo` without
+   writing an output file. The file extension determines the format.
+
+.. py:function:: inspect_mesh_bytes(data, format, *, strict=False, limits=None)
+
+   Inspect ``bytes`` or a ``memoryview``. Pass ``"stl"`` or ``"obj"`` as the
+   format. Both functions accept upper- and lowercase format names.
+
+.. py:class:: MeshInfo
+
+   This immutable result describes the input and its triangle geometry.
+
+   * ``format`` is ``"stl"`` or ``"obj"``.
+   * ``encoding`` is ``"ascii"`` or ``"binary"`` for STL and ``None`` for OBJ.
+   * ``file_size`` is the buffer length in bytes or the size of the open file
+     in bytes before parsing starts.
+   * ``triangles`` counts triangles across all STL solids or after splitting
+     OBJ polygons.
+   * ``bounds`` is a pair of XYZ tuples giving the minimum and maximum
+     coordinates of the triangle corners.
+   * ``dimensions`` gives the width, height and depth along X, Y and Z
+     in model units.
+
+   Both ``bounds`` and ``dimensions`` are ``None`` for a mesh with no
+   triangles. Unused OBJ vertices do not affect either value. Inspection
+   measures the input before any :ref:`vertex-welding` during export.
+
 .. _strict-mode:
 
 Strict mode
 -----------
 
-Pass ``strict=True`` to any of the four functions or methods to reject
+Pass ``strict=True`` when converting or inspecting a mesh to reject
 meshes with no triangles and triangles with zero area. The converter
 checks vertex positions before welding. A zero normal in an STL file
 is fine if the vertices form a triangle.
@@ -76,8 +110,8 @@ Strict mode does not check whether a mesh is watertight or printable.
 Conversion limits
 -----------------
 
-Pass ``limits=ConversionLimits(...)`` to any of the four Python functions or
-methods. Limits apply to one conversion and work independently of ``strict``.
+Pass ``limits=ConversionLimits(...)`` when converting or inspecting a mesh.
+Limits apply to one call and work independently of ``strict``.
 You can reuse the same immutable settings across calls.
 
 .. py:class:: ConversionLimits(max_input_bytes=None, max_vertices=None, max_triangles=None, max_face_vertices=None)
@@ -124,13 +158,13 @@ raise ``TypeError``. For OBJ to STL, leave the tolerance at its default.
 Callbacks and errors
 --------------------
 
-Import these exceptions from ``stl2obj`` for both file and in-memory conversions.
+Import these exceptions from ``stl2obj`` for conversion and inspection.
 
 * ``InvalidMeshError`` covers malformed meshes. Its subclasses include
   ``EmptyMeshError`` for a mesh with no triangles in strict mode and
   ``DegenerateFaceError`` for a face with zero area or collapsed edges.
-* ``UnsupportedFormatError`` means :py:func:`convert_bytes` received an
-  unsupported format pair.
+* ``UnsupportedFormatError`` means the input format for inspection or
+  the format pair for :py:func:`convert_bytes` is unsupported.
 * ``ResourceLimitError`` identifies the exceeded setting in ``limit``.
   ``maximum`` is the configured bound and ``observed`` is the count that
   triggered the error. Conversion can stop before reading the entire mesh.

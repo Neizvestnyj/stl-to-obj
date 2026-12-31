@@ -35,6 +35,16 @@ stl = Path("model.stl").read_bytes()
 obj = convert_bytes(stl, "stl", "obj")
 ```
 
+To check the triangle count and dimensions without writing a file, use
+[`inspect_mesh`](https://stl-to-obj.readthedocs.io/en/latest/usage.html#mesh-inspection).
+
+```python
+from stl2obj import inspect_mesh
+
+info = inspect_mesh("model.stl")
+print(info.triangles, info.dimensions)
+```
+
 ## Command line
 
 The Python package installs the `stl2obj` command.
@@ -56,11 +66,12 @@ STL stores triangles, so this six-sided OBJ face becomes four triangles.
 
 ![An L-shaped OBJ face with six vertices split into four STL triangles](https://raw.githubusercontent.com/Neizvestnyj/stl-to-obj/master/docs/source/_static/obj-triangulation.png)
 
-| Conversion | Result |
+| Operation | Result |
 | --- | --- |
 | STL to OBJ | Reads ASCII or binary STL. Combines all `solid` blocks into one object. Use `weld_tolerance` to control which vertices share an index. |
 | OBJ to STL | Accepts simple planar polygons and negative indices. Writes binary STL with normals computed from vertex order. Drops OBJ normals, textures, materials and groups. |
 | STL to STL | Keeps facet normals. Use `AUTO` to detect the input encoding or specify `ASCII` or `BIN`. |
+| Mesh inspection | `inspect_mesh` reads a path. `inspect_mesh_bytes` reads a buffer. Both measure the triangles before vertex welding. |
 | All conversions | Pass `strict=True` in Python or `--strict` in the Python CLI to reject empty meshes and triangles with zero area. |
 | Python API | Set [conversion limits](https://stl-to-obj.readthedocs.io/en/latest/usage.html#conversion-limits) on input size, vertices, triangles or vertices per OBJ face. |
 

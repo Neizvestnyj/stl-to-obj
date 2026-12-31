@@ -36,4 +36,4 @@ class DegenerateFaceError(InvalidMeshError):
 
 
 class UnsupportedFormatError(Stl2ObjError, ValueError):
-    """The requested byte format pair is unsupported."""
+    """The requested mesh format or conversion format pair is unsupported."""

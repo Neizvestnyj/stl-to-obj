@@ -18,6 +18,7 @@ from .exceptions import (
     UnsupportedFormatError,
 )
 from .types import ConversionLimits as PyConversionLimits
+from .types import MeshInfo
 
 
 cdef extern from "src/conversion.h" namespace "stl2obj":
@@ -84,6 +85,43 @@ cdef extern from "src/conversion.h" namespace "stl2obj":
 
     BytesResult transcode_stl_bytes_result(
         const char* data, size_t length, const string& mode, const ConversionOptions& options,
+    ) except + nogil
+
+
+cdef extern from "src/inspection.h" namespace "stl2obj":
+    cdef enum class MeshFormat:
+        stl
+        obj
+
+    cdef enum class StlFormat:
+        automatic
+        ascii
+        binary
+
+    cdef cppclass Point:
+        float operator[](size_t axis) const
+
+    cdef cppclass Dimensions:
+        double operator[](size_t axis) const
+
+    cdef cppclass MeshStats:
+        uint64_t triangles
+        Point minimum
+        Point maximum
+        Dimensions dimensions() const
+
+    cdef cppclass InspectionResult:
+        ConversionResult status
+        StlFormat encoding
+        uint64_t file_size
+        MeshStats stats
+
+    InspectionResult inspect_mesh_utf8(
+        const string& source, MeshFormat format, const ConversionOptions& options,
+    ) except + nogil
+
+    InspectionResult inspect_mesh_bytes_native "stl2obj::inspect_mesh_bytes"(
+        const char* data, size_t length, MeshFormat format, const ConversionOptions& options,
     ) except + nogil
 
 
@@ -214,6 +252,70 @@ cdef void _check_result(const ConversionResult& result) except *:
     if result.error == ConversionError.io:
         raise OSError(message)
     raise RuntimeError(message)
+
+
+cdef MeshFormat _mesh_format(object value) except *:
+    if not isinstance(value, str):
+        raise TypeError("format must be a string")
+    name = str.lower(value)
+    if name == "obj":
+        return MeshFormat.obj
+    if name == "stl":
+        return MeshFormat.stl
+    raise UnsupportedFormatError("Expected STL or OBJ input")
+
+
+cdef object _mesh_info(const InspectionResult& result, MeshFormat format):
+    _check_result(result.status)
+    encoding = None
+    if result.encoding == StlFormat.ascii:
+        encoding = "ascii"
+    elif result.encoding == StlFormat.binary:
+        encoding = "binary"
+
+    bounds = None
+    dimensions = None
+    cdef Dimensions size
+    if result.stats.triangles:
+        bounds = (
+            (result.stats.minimum[0], result.stats.minimum[1], result.stats.minimum[2]),
+            (result.stats.maximum[0], result.stats.maximum[1], result.stats.maximum[2]),
+        )
+        size = result.stats.dimensions()
+        dimensions = (size[0], size[1], size[2])
+
+    return MeshInfo(
+        "obj" if format == MeshFormat.obj else "stl",
+        encoding, result.file_size, result.stats.triangles, bounds, dimensions,
+    )
+
+
+def inspect_mesh(src, *, strict=False, limits=None):
+    source = _path_string(src, "src")
+    stat(source)  # Preserve FileNotFoundError for a missing source.
+    cdef MeshFormat format = _mesh_format(Path(source).suffix[1:])
+    cdef ConversionOptions options
+    options.strict = _strict_flag(strict)
+    _set_limits(options, limits)
+    cdef string cpp_src = source.encode("utf-8")
+    cdef InspectionResult result
+    with nogil:
+        result = inspect_mesh_utf8(cpp_src, format, options)
+    return _mesh_info(result, format)
+
+
+def inspect_mesh_bytes(data, format, *, strict=False, limits=None):
+    cdef MeshFormat cpp_format = _mesh_format(format)
+    cdef ConversionOptions options
+    options.strict = _strict_flag(strict)
+    _set_limits(options, limits)
+    cdef bytes payload = _mesh_bytes(data, options.limits)
+    cdef const char* buffer = payload
+    cdef size_t length = len(payload)
+    cdef InspectionResult result
+    with nogil:
+        result = inspect_mesh_bytes_native(buffer, length, cpp_format, options)
+    return _mesh_info(result, cpp_format)
 
 
 cdef void _run_conversion(

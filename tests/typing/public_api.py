@@ -5,10 +5,13 @@ from pathlib import Path
 
 from stl2obj import (
     ConversionLimits,
+    MeshInfo,
     ResourceLimitError,
     Stl2Obj,
     convert,
     convert_bytes,
+    inspect_mesh,
+    inspect_mesh_bytes,
     stl_mode_converter,
     transcode_stl_bytes,
 )
@@ -23,6 +26,9 @@ def _check_public_api() -> None:
         max_face_vertices=4,
     )
     a: bytes = convert_bytes(b"", "obj", "stl")
+    _path_info: MeshInfo = inspect_mesh(src, strict=True, limits=limits)
+    bytes_info: MeshInfo = inspect_mesh_bytes(memoryview(a), "STL", limits=limits)
+    _dimensions: tuple[float, float, float] | None = bytes_info.dimensions
     _transcoded: bytes = transcode_stl_bytes(
         memoryview(a), "BIN", strict=True, limits=limits
     )

@@ -107,12 +107,12 @@ bool inside_ear(const Projected& point, const Projected& a, const Projected& b, 
 } // namespace
 
 void triangulate(const std::vector<std::size_t>& face, const std::vector<Point>& vertices,
-                 Mesh& result) {
+                 const TriangleSink& triangle_sink) {
     if (face.size() < 3) {
         throw FormatError("face requires at least three vertices");
     }
     if (face.size() == 3) {
-        result.push_back(make_triangle(vertices[face[0]], vertices[face[1]], vertices[face[2]]));
+        triangle_sink(make_triangle(vertices[face[0]], vertices[face[1]], vertices[face[2]]));
         return;
     }
 
@@ -151,8 +151,7 @@ void triangulate(const std::vector<std::size_t>& face, const std::vector<Point>&
             ear = !inside_ear(points[other], points[a], points[b], points[c], winding);
         }
         if (ear) {
-            result.push_back(
-                make_triangle(vertices[face[a]], vertices[face[b]], vertices[face[c]]));
+            triangle_sink(make_triangle(vertices[face[a]], vertices[face[b]], vertices[face[c]]));
             corners[a].next = c;
             corners[c].previous = a;
             --remaining;
@@ -163,7 +162,12 @@ void triangulate(const std::vector<std::size_t>& face, const std::vector<Point>&
         b = c;
     }
     const auto [a, c] = corners[b];
-    result.push_back(make_triangle(vertices[face[a]], vertices[face[b]], vertices[face[c]]));
+    triangle_sink(make_triangle(vertices[face[a]], vertices[face[b]], vertices[face[c]]));
+}
+
+void triangulate(const std::vector<std::size_t>& face, const std::vector<Point>& vertices,
+                 Mesh& result) {
+    triangulate(face, vertices, [&](const Triangle& triangle) { result.push_back(triangle); });
 }
 
 } // namespace stl2obj::geometry
